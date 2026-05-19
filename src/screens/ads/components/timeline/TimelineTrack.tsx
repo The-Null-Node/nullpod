@@ -32,11 +32,7 @@ type TimelineTrackProps = {
   rulerDecorationPreviewStore: TransientStore<TimelineRulerDecoration | null>;
   onSelectMarker: (id: string) => void;
   clampPreviewPosition: (id: string, desiredPosition: number) => number;
-  getPreviewAnchor: (
-    id: string,
-    rawStartPct: number,
-    direction: "left" | "right" | null,
-  ) => TimelinePreviewAnchor | null;
+  getPreviewAnchor: (id: string, rawStartPct: number) => TimelinePreviewAnchor | null;
   onMarkerCommit: (
     id: string,
     rawStartPct: number,
@@ -201,14 +197,17 @@ export function TimelineTrack({
 
     return {
       markerId: dragPreview.markerId,
-      targetPx: dragPreview.autoscrollTargetPx,
+      rawCenterPx:
+        TIMELINE_TRACK_CONTENT_INSET_PX +
+        dragPreview.rawStartPx +
+        dragPreview.widthPx / 2,
     };
   }, [dragPreview]);
   const slotLayouts = markerLayouts.map((layout) => {
     if (!dragPreview || dragPreview.markerId !== layout.marker.id) return layout;
 
     const slotBoundaryPx =
-      dragPreview.anchorTrail.at(-1)?.commitStartPx ?? dragPreview.rawStartPx;
+      dragPreview.anchorTrail[0]?.blockBoundaryPx ?? dragPreview.rawStartPx;
 
     return {
       ...layout,

@@ -43,7 +43,7 @@ export const useUiStore = create<UiState>()(
   devtools(
     (set, get) => ({
       overlay: "none",
-      selectedEpisodeId: "ep_503",
+      selectedEpisodeId: "",
       pendingMarkerKind: null,
       pendingMarkerTimeMs: null,
       selectedStaticAdId: null,

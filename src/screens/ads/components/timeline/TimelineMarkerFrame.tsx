@@ -1,9 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { motion, useMotionValue } from "motion/react";
-import {
-  TIMELINE_MARKER_DRAG_THRESHOLD_PX,
-  TIMELINE_TRACK_CONTENT_INSET_PX,
-} from "@/screens/ads/constants";
 import type {
   BaseTimelineMarkerProps,
   TimelineMarkerPreview,
@@ -13,6 +9,8 @@ import type {
 type TimelineMarkerFrameProps = BaseTimelineMarkerProps & {
   children: ReactNode;
 };
+
+const TIMELINE_MARKER_DRAG_THRESHOLD_PX = 4;
 
 // Marker bodies differ per kind, but they all share the same drag/snap wrapper.
 export function TimelineMarkerFrame({
@@ -45,21 +43,15 @@ export function TimelineMarkerFrame({
   const lockedDirectionRef = useRef<"left" | "right" | null>(null);
   const anchorTrailRef = useRef<TimelinePreviewAnchor[]>([]);
   const latestAnchorTrailRef = useRef<TimelinePreviewAnchor[]>([]);
-  const dragBaselineDxRef = useRef(0);
 
   const resetPreviewState = () => {
     lockedDirectionRef.current = null;
     anchorTrailRef.current = [];
     latestAnchorTrailRef.current = [];
     pendingClientXRef.current = null;
-    dragBaselineDxRef.current = 0;
   };
 
   useEffect(() => {
-    if (pointerDownRef.current || draggingRef.current) {
-      return;
-    }
-
     const startPct = (startPx / trackWidthPx) * 100;
     latestRawPctRef.current = startPct;
     startPositionRef.current = startPct;
@@ -73,7 +65,6 @@ export function TimelineMarkerFrame({
 
   const buildPreview = (
     rawStartPct: number,
-    autoscrollTargetPx: number,
     direction: "left" | "right" | null,
     anchorTrail: TimelinePreviewAnchor[],
   ): TimelineMarkerPreview => {
@@ -84,7 +75,6 @@ export function TimelineMarkerFrame({
       rawStartPx: nextStartPx,
       widthPx,
       endPx: nextStartPx + widthPx,
-      autoscrollTargetPx,
       direction,
       anchorTrail,
     };
@@ -103,15 +93,12 @@ export function TimelineMarkerFrame({
     const scrollDx = currentScrollLeft - startScrollLeftRef.current;
     const effectiveDx = pointerDx + scrollDx;
 
-    if (!draggingRef.current && Math.abs(pointerDx) < TIMELINE_MARKER_DRAG_THRESHOLD_PX) {
+    if (!draggingRef.current && Math.abs(effectiveDx) < TIMELINE_MARKER_DRAG_THRESHOLD_PX) {
       return;
     }
 
     if (!draggingRef.current) {
       draggingRef.current = true;
-      dragBaselineDxRef.current =
-        effectiveDx -
-        Math.sign(effectiveDx || 1) * TIMELINE_MARKER_DRAG_THRESHOLD_PX;
       console.log("[timeline-marker] drag-activated", {
         markerId,
         pointerDx,
@@ -121,21 +108,16 @@ export function TimelineMarkerFrame({
       });
     }
 
-    const dragDx = effectiveDx - dragBaselineDxRef.current;
-
     const desiredPct =
-      startPositionRef.current + (dragDx / trackWidthPx) * 100;
+      startPositionRef.current + (effectiveDx / trackWidthPx) * 100;
     const boundedPct = clampPreviewPosition(markerId, desiredPct);
-    const autoscrollTargetPx =
-      TIMELINE_TRACK_CONTENT_INSET_PX +
-      Math.max(0, Math.min(trackWidthPx, clientX - currentRect.left));
     const direction =
       boundedPct < latestRawPctRef.current
         ? "left"
         : boundedPct > latestRawPctRef.current
           ? "right"
           : null;
-    const anchor = getPreviewAnchor(markerId, boundedPct, direction);
+    const anchor = getPreviewAnchor(markerId, boundedPct);
 
     if (anchorTrailRef.current.length && direction && direction !== lockedDirectionRef.current) {
       anchorTrailRef.current = [];
@@ -180,24 +162,15 @@ export function TimelineMarkerFrame({
       pointerDx,
       scrollDx,
       effectiveDx,
-      dragDx,
       rectWidthPx: currentRect.width,
       trackWidthPx,
       rawStartPct: desiredPct,
       boundedPct,
       direction,
       previewDx,
-      autoscrollTargetPx,
       anchorTrailLength: latestAnchorTrailRef.current.length,
     });
-    onPreviewChange(
-      buildPreview(
-        boundedPct,
-        autoscrollTargetPx,
-        direction,
-        latestAnchorTrailRef.current,
-      ),
-    );
+    onPreviewChange(buildPreview(boundedPct, direction, latestAnchorTrailRef.current));
   };
 
   const scheduleMove = (clientX: number) => {

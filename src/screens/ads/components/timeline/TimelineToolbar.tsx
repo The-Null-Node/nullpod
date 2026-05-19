@@ -28,7 +28,7 @@ export function TimelineToolbar({ currentTime, zoom, setZoom, undo, redo }: Time
         <ZoomMinusIcon className="h-[16.29px] w-[16.28px] shrink-0" />
         <SliderPrimitive.Root
           value={[zoom]}
-          onValueChange={(value) => setZoom(value[0] ?? 48)}
+          onValueChange={(value) => setZoom(value[0] ?? 0)}
           min={0}
           max={100}
           step={1}

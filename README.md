@@ -1,5 +1,71 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Cloudflare / Wrangler
+
+Wrangler is installed locally in this repo for Cloudflare account management and future deployment work.
+
+Useful commands:
+
+```bash
+npm run cf:version
+npm run cf:whoami
+npm run cf:login
+npm run cf:logout
+npm run cf:auth:token
+npm run cf:stream:list -- --limit 20
+npm run cf:stream:get -- --uid <stream-uid>
+npm run cf:stream:seed -- --map scripts/cloudflare/stream-seed-map.json --stdout
+```
+
+Current scope:
+
+- Wrangler auth/account management is ready.
+- Cloudflare Stream utility scripts use a small Worker probe with the `STREAM` binding, so they can query your Stream library with Wrangler auth alone.
+- Cloudflare Stream API access in the app runtime still expects `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_STREAM_API_TOKEN` in your local environment.
+- This app is not Worker-deployable yet because it still uses `better-sqlite3`, local filesystem access, and `ffmpeg` child processes.
+
+Recommended local environment variables:
+
+```bash
+CLOUDFLARE_ACCOUNT_ID=<your-account-id>
+CLOUDFLARE_STREAM_API_TOKEN=<your-stream-token>
+```
+
+The utility scripts read `CLOUDFLARE_ACCOUNT_ID` from your shell, `.env.local`, `.env`, or `.dev.vars`.
+
+### Stream metadata scripts
+
+The repo includes TypeScript scripts for discovering Stream metadata and turning uploaded Stream assets into seed-ready JSON.
+
+1. Copy the example mapping file:
+
+```bash
+cp scripts/cloudflare/stream-seed-map.example.json scripts/cloudflare/stream-seed-map.json
+```
+
+2. Fill in the Stream UIDs for each seeded asset ID.
+
+The repo now includes `scripts/cloudflare/stream-seed-map.json` for the four uploaded assets currently available.
+
+3. Use the scripts:
+
+```bash
+npm run cf:stream:list -- --search "Episode"
+npm run cf:stream:get -- --uid <stream-uid>
+npm run cf:stream:seed -- --map scripts/cloudflare/stream-seed-map.json
+```
+
+`cf:stream:seed` now writes `src/lib/server/db/generated-stream-video-assets.json`, which `mock-catalog.ts` consumes automatically during seeding. The normal loop is:
+
+```bash
+# 1. Update scripts/cloudflare/stream-seed-map.json
+# 2. Regenerate the provider metadata file
+npm run cf:stream:seed -- --map scripts/cloudflare/stream-seed-map.json
+
+# 3. Rebuild the local catalog
+npm run db:reset-seed
+```
+
 ## Getting Started
 
 First, run the development server:

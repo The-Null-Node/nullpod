@@ -5,6 +5,11 @@ type TimelineSnapshot = {
   zoom: number;
 };
 
+const MIN_TIMELINE_SCALE = 2;
+
+export const getTimelineScaleFromZoom = (zoom: number) =>
+  MIN_TIMELINE_SCALE + zoom / 100;
+
 type TimelineState = {
   zoom: number;
   timelineScale: number;
@@ -12,6 +17,11 @@ type TimelineState = {
   draftPositions: Record<string, number>;
   undoStack: TimelineSnapshot[];
   redoStack: TimelineSnapshot[];
+  hydrateTimeline: (state: {
+    zoom: number;
+    playhead: number;
+    timelineScale?: number;
+  }) => void;
   setZoom: (zoom: number) => void;
   setTimelineScale: (timelineScale: number) => void;
   setPlayhead: (playhead: number) => void;
@@ -24,16 +34,25 @@ type TimelineState = {
 export const useTimelineStore = create<TimelineState>()(
   devtools(
     (set, get) => ({
-      zoom: 48,
-      timelineScale: 1.48,
+      zoom: 0,
+      timelineScale: getTimelineScaleFromZoom(0),
       playhead: 21.8,
       draftPositions: {},
       undoStack: [],
       redoStack: [],
+      hydrateTimeline: ({ zoom, playhead, timelineScale }) =>
+        set({
+          zoom,
+          playhead,
+          timelineScale: timelineScale ?? getTimelineScaleFromZoom(zoom),
+          draftPositions: {},
+          undoStack: [],
+          redoStack: [],
+        }),
       setZoom: (zoom) =>
         set((state) => ({
           zoom,
-          timelineScale: 1 + zoom / 100,
+          timelineScale: getTimelineScaleFromZoom(zoom),
           undoStack: [...state.undoStack, { zoom: state.zoom }],
           redoStack: [],
         })),
@@ -58,6 +77,7 @@ export const useTimelineStore = create<TimelineState>()(
         if (!prev) return;
         set({
           zoom: prev.zoom,
+          timelineScale: getTimelineScaleFromZoom(prev.zoom),
           undoStack: state.undoStack.slice(0, -1),
           redoStack: [...state.redoStack, { zoom: state.zoom }],
         });
@@ -68,6 +88,7 @@ export const useTimelineStore = create<TimelineState>()(
         if (!next) return;
         set({
           zoom: next.zoom,
+          timelineScale: getTimelineScaleFromZoom(next.zoom),
           redoStack: state.redoStack.slice(0, -1),
           undoStack: [...state.undoStack, { zoom: state.zoom }],
         });

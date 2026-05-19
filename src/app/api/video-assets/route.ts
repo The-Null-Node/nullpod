@@ -70,7 +70,10 @@ export async function POST(request: NextRequest) {
       createdAt: new Date().toISOString(),
     });
 
-    return NextResponse.json({ asset, uploadUrl: ticket.uploadUrl }, { status: 201 });
+    return NextResponse.json(
+      { asset, uploadUrl: ticket.uploadUrl },
+      { status: 201 },
+    );
   }
 
   const imported = await videoProvider.importFromUrl({

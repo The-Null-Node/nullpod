@@ -3,10 +3,16 @@ import { randomUUID } from "node:crypto";
 import type {
   Ad,
   AdAsset,
+  AdLibraryItem,
+  AdVideoAssetLink,
   AdMarker,
+  AssetLibraryItem,
   EditorSession,
+  EpisodeLibraryItem,
   ExportJob,
+  Podcast,
   PodcastEpisode,
+  PodcastLibraryItem,
   Source,
   TimelineSnapshot,
   VideoAsset,
@@ -18,10 +24,12 @@ import { ensureDatabaseReady } from "./db/bootstrap";
 import { db } from "./db/client";
 import { parseJson, stringifyJson } from "./db/json";
 import {
+  adVideoAssets,
   adMarkers,
   ads,
   editorSessions,
   exportJobs,
+  podcasts,
   podcastEpisodes,
   sources,
   timelineSnapshots,
@@ -32,8 +40,14 @@ import {
   waveforms,
 } from "./db/schema";
 import type {
+  CreateAdInput,
+  CreateAdVideoAssetLinkInput,
+  CreateEpisodeInput,
   CreateExportJobInput,
+  CreatePodcastInput,
+  CreateSourceInput,
   CreateTimelineSnapshotInput,
+  CreateUserInput,
   CreateVideoAssetInput,
   CreateVideoViewInput,
   DataStore,
@@ -41,6 +55,57 @@ import type {
   UpdateExportJobInput,
   UpdateVideoAssetInput,
 } from "./data-store";
+
+const asPodcast = (row: typeof podcasts.$inferSelect): Podcast => ({
+  id: row.id,
+  name: row.name,
+  slug: row.slug,
+  description: row.description ?? null,
+  coverImageUrl: row.coverImageUrl ?? null,
+  ownerUserId: row.ownerUserId,
+  createdAt: row.createdAt,
+});
+
+const asAd = (row: typeof ads.$inferSelect): Ad => ({
+  id: row.id,
+  sourceId: row.sourceId,
+  podcastId: row.podcastId ?? null,
+  primaryVideoAssetId: row.primaryVideoAssetId ?? null,
+  title: row.title,
+  description: row.description ?? null,
+  brand: row.brand,
+  campaign: row.campaign,
+  status: row.status,
+  ownerUserId: row.ownerUserId,
+  createdAt: row.createdAt,
+});
+
+const asEpisode = (row: typeof podcastEpisodes.$inferSelect): PodcastEpisode => ({
+  id: row.id,
+  podcastId: row.podcastId ?? null,
+  title: row.title,
+  description: row.description ?? null,
+  episodeNumber: row.episodeNumber ?? null,
+  publishedAt: row.publishedAt ?? null,
+  thumbnailUrl: row.thumbnailUrl ?? null,
+  durationMs: row.durationMs,
+  status: row.status,
+  ownerUserId: row.ownerUserId,
+  mainVideoAssetId: row.mainVideoAssetId,
+  createdAt: row.createdAt,
+});
+
+const asAdVideoAssetLink = (
+  row: typeof adVideoAssets.$inferSelect,
+): AdVideoAssetLink => ({
+  id: row.id,
+  adId: row.adId,
+  videoAssetId: row.videoAssetId,
+  label: row.label ?? null,
+  isPrimary: row.isPrimary,
+  sortOrder: row.sortOrder,
+  createdAt: row.createdAt,
+});
 
 const asVideoAsset = (row: typeof videoAssets.$inferSelect): VideoAsset => {
   const streamUrl =
@@ -153,14 +218,88 @@ export class SqliteDataStore implements DataStore {
     return db.select().from(users).orderBy(asc(users.createdAt)).all();
   }
 
+  async createUser(input: CreateUserInput) {
+    await this.ready();
+    db.insert(users).values(input).run();
+    const created = db.select().from(users).where(eq(users.id, input.id)).get();
+    if (!created) throw new Error("Failed to create user");
+    return created;
+  }
+
   async getSources() {
     await this.ready();
     return db.select().from(sources).orderBy(asc(sources.name)).all() as Source[];
   }
 
+  async createSource(input: CreateSourceInput) {
+    await this.ready();
+    db.insert(sources)
+      .values({
+        id: input.id,
+        name: input.name,
+        description: input.description ?? null,
+        createdAt: input.createdAt,
+      })
+      .run();
+    const created = db.select().from(sources).where(eq(sources.id, input.id)).get();
+    if (!created) throw new Error("Failed to create source");
+    return created as Source;
+  }
+
+  async getPodcasts() {
+    await this.ready();
+    return db.select().from(podcasts).orderBy(asc(podcasts.name)).all().map(asPodcast);
+  }
+
+  async getPodcastById(id: string) {
+    await this.ready();
+    const row = db.select().from(podcasts).where(eq(podcasts.id, id)).get();
+    return row ? asPodcast(row) : null;
+  }
+
+  async createPodcast(input: CreatePodcastInput) {
+    await this.ready();
+    db.insert(podcasts)
+      .values({
+        id: input.id,
+        name: input.name,
+        slug: input.slug,
+        description: input.description ?? null,
+        coverImageUrl: input.coverImageUrl ?? null,
+        ownerUserId: input.ownerUserId,
+        createdAt: input.createdAt,
+      })
+      .run();
+    const created = db.select().from(podcasts).where(eq(podcasts.id, input.id)).get();
+    if (!created) throw new Error("Failed to create podcast");
+    return asPodcast(created);
+  }
+
   async getAds() {
     await this.ready();
-    return db.select().from(ads).orderBy(asc(ads.createdAt)).all() as Ad[];
+    return db.select().from(ads).orderBy(asc(ads.createdAt)).all().map(asAd);
+  }
+
+  async createAd(input: CreateAdInput) {
+    await this.ready();
+    db.insert(ads)
+      .values({
+        id: input.id,
+        sourceId: input.sourceId,
+        podcastId: input.podcastId ?? null,
+        primaryVideoAssetId: input.primaryVideoAssetId ?? null,
+        title: input.title,
+        description: input.description ?? null,
+        brand: input.brand,
+        campaign: input.campaign,
+        status: input.status ?? "active",
+        ownerUserId: input.ownerUserId,
+        createdAt: input.createdAt,
+      })
+      .run();
+    const created = db.select().from(ads).where(eq(ads.id, input.id)).get();
+    if (!created) throw new Error("Failed to create ad");
+    return asAd(created);
   }
 
   async getAdAssets() {
@@ -175,12 +314,13 @@ export class SqliteDataStore implements DataStore {
     return rows.map(({ ad, asset }) => {
       const normalizedAsset = asset ? asVideoAsset(asset) : null;
 
-      return {
-        id: ad.id,
-        videoAssetId: asset?.id ?? null,
-        sourceId: ad.sourceId,
-        type: "ad",
-        title: ad.title,
+        return {
+          id: ad.id,
+          videoAssetId: asset?.id ?? null,
+          sourceId: ad.sourceId,
+          podcastId: ad.podcastId ?? null,
+          type: "ad",
+          title: ad.title,
         description: ad.description ?? null,
         brand: ad.brand,
         campaign: ad.campaign,
@@ -200,9 +340,70 @@ export class SqliteDataStore implements DataStore {
         providerAssetId: normalizedAsset?.providerAssetId ?? null,
         ingestStatus: normalizedAsset?.ingestStatus ?? "ready",
         metadata: normalizedAsset?.metadata ?? null,
-        createdAt: normalizedAsset?.createdAt ?? ad.createdAt,
-      } satisfies AdAsset;
+          createdAt: normalizedAsset?.createdAt ?? ad.createdAt,
+        } satisfies AdAsset;
+      });
+  }
+
+  async listAdVideoAssetLinks(adId?: string) {
+    await this.ready();
+    const rows = adId
+      ? db
+          .select()
+          .from(adVideoAssets)
+          .where(eq(adVideoAssets.adId, adId))
+          .orderBy(asc(adVideoAssets.sortOrder), asc(adVideoAssets.createdAt))
+          .all()
+      : db
+          .select()
+          .from(adVideoAssets)
+          .orderBy(asc(adVideoAssets.sortOrder), asc(adVideoAssets.createdAt))
+          .all();
+    return rows.map(asAdVideoAssetLink);
+  }
+
+  async attachAssetToAd(input: CreateAdVideoAssetLinkInput) {
+    await this.ready();
+    const id = `ad_asset_${randomUUID()}`;
+    const now = new Date().toISOString();
+    const isPrimary = input.isPrimary ?? false;
+
+    db.transaction((tx) => {
+      if (isPrimary) {
+        tx.update(adVideoAssets)
+          .set({ isPrimary: false })
+          .where(eq(adVideoAssets.adId, input.adId))
+          .run();
+      }
+
+      tx.insert(adVideoAssets)
+        .values({
+          id,
+          adId: input.adId,
+          videoAssetId: input.videoAssetId,
+          label: input.label ?? null,
+          isPrimary,
+          sortOrder: input.sortOrder ?? 0,
+          createdAt: now,
+        })
+        .run();
+
+      const existingAd = tx.select().from(ads).where(eq(ads.id, input.adId)).get();
+      if (!existingAd) {
+        throw new Error(`Ad ${input.adId} not found`);
+      }
+
+      if (isPrimary || !existingAd.primaryVideoAssetId) {
+        tx.update(ads)
+          .set({ primaryVideoAssetId: input.videoAssetId })
+          .where(eq(ads.id, input.adId))
+          .run();
+      }
     });
+
+    const created = db.select().from(adVideoAssets).where(eq(adVideoAssets.id, id)).get();
+    if (!created) throw new Error("Failed to attach asset to ad");
+    return asAdVideoAssetLink(created);
   }
 
   async getEpisodes() {
@@ -211,7 +412,8 @@ export class SqliteDataStore implements DataStore {
       .select()
       .from(podcastEpisodes)
       .orderBy(desc(podcastEpisodes.publishedAt), asc(podcastEpisodes.createdAt))
-      .all() as PodcastEpisode[];
+      .all()
+      .map(asEpisode);
   }
 
   async getEpisodeById(id: string) {
@@ -221,7 +423,35 @@ export class SqliteDataStore implements DataStore {
       .from(podcastEpisodes)
       .where(eq(podcastEpisodes.id, id))
       .get();
-    return (row as PodcastEpisode | undefined) ?? null;
+    return row ? asEpisode(row) : null;
+  }
+
+  async createEpisode(input: CreateEpisodeInput) {
+    await this.ready();
+    db.insert(podcastEpisodes)
+      .values({
+        id: input.id,
+        podcastId: input.podcastId ?? null,
+        title: input.title,
+        description: input.description ?? null,
+        episodeNumber: input.episodeNumber ?? null,
+        publishedAt: input.publishedAt ?? null,
+        thumbnailUrl: input.thumbnailUrl ?? null,
+        durationMs: input.durationMs ?? 0,
+        status: input.status ?? "draft",
+        ownerUserId: input.ownerUserId,
+        mainVideoAssetId: input.mainVideoAssetId,
+        createdAt: input.createdAt,
+      })
+      .run();
+
+    const created = db
+      .select()
+      .from(podcastEpisodes)
+      .where(eq(podcastEpisodes.id, input.id))
+      .get();
+    if (!created) throw new Error("Failed to create episode");
+    return asEpisode(created);
   }
 
   async getVideoAssets() {
@@ -316,6 +546,179 @@ export class SqliteDataStore implements DataStore {
       .run();
 
     return this.getVideoAssetById(input.id);
+  }
+
+  // The library pages need richer joined DTOs than the editor routes.
+  async getAdLibrary() {
+    const [allAds, allUsers, allSources, allPodcasts, allAssets, allLinks] = await Promise.all([
+      this.getAds(),
+      this.getUsers(),
+      this.getSources(),
+      this.getPodcasts(),
+      this.getVideoAssets(),
+      this.listAdVideoAssetLinks(),
+    ]);
+    const fallbackOwner = allUsers[0];
+    if (!fallbackOwner) {
+      throw new Error("No users seeded");
+    }
+
+    const userById = new Map(allUsers.map((user) => [user.id, user]));
+    const sourceById = new Map(allSources.map((source) => [source.id, source]));
+    const podcastById = new Map(allPodcasts.map((podcast) => [podcast.id, podcast]));
+    const assetById = new Map(allAssets.map((asset) => [asset.id, asset]));
+    const linksByAdId = new Map<string, AdVideoAssetLink[]>();
+
+    for (const link of allLinks) {
+      const bucket = linksByAdId.get(link.adId);
+      if (bucket) {
+        bucket.push(link);
+      } else {
+        linksByAdId.set(link.adId, [link]);
+      }
+    }
+
+    return allAds.map((ad): AdLibraryItem => {
+      const links = linksByAdId.get(ad.id) ?? [];
+      const primaryLink = links.find((link) => link.isPrimary) ?? links[0];
+      const primaryAssetId = ad.primaryVideoAssetId ?? primaryLink?.videoAssetId ?? null;
+
+      return {
+        id: ad.id,
+        title: ad.title,
+        description: ad.description,
+        brand: ad.brand,
+        campaign: ad.campaign,
+        status: ad.status,
+        podcast: ad.podcastId ? (podcastById.get(ad.podcastId) ?? null) : null,
+        owner: userById.get(ad.ownerUserId) ?? fallbackOwner,
+        source: sourceById.get(ad.sourceId) ?? null,
+        primaryAsset: primaryAssetId ? (assetById.get(primaryAssetId) ?? null) : null,
+        assetCount: Math.max(links.length, primaryAssetId ? 1 : 0),
+        createdAt: ad.createdAt,
+      };
+    });
+  }
+
+  async getEpisodeLibrary() {
+    const [episodes, usersList, podcastsList, assetsList, markersList] = await Promise.all([
+      this.getEpisodes(),
+      this.getUsers(),
+      this.getPodcasts(),
+      this.getVideoAssets(),
+      this.getAdMarkers(),
+    ]);
+    const fallbackOwner = usersList[0];
+    if (!fallbackOwner) {
+      throw new Error("No users seeded");
+    }
+
+    const userById = new Map(usersList.map((user) => [user.id, user]));
+    const podcastById = new Map(podcastsList.map((podcast) => [podcast.id, podcast]));
+    const assetById = new Map(assetsList.map((asset) => [asset.id, asset]));
+    const markerCountByEpisodeId = new Map<string, number>();
+
+    for (const marker of markersList) {
+      markerCountByEpisodeId.set(
+        marker.episodeId,
+        (markerCountByEpisodeId.get(marker.episodeId) ?? 0) + 1,
+      );
+    }
+
+    return episodes.map((episode): EpisodeLibraryItem => ({
+      id: episode.id,
+      title: episode.title,
+      episodeNumber: episode.episodeNumber,
+      publishedAt: episode.publishedAt,
+      durationMs: episode.durationMs,
+      status: episode.status,
+      podcast: episode.podcastId ? (podcastById.get(episode.podcastId) ?? null) : null,
+      owner: userById.get(episode.ownerUserId) ?? fallbackOwner,
+      mainVideoAsset: assetById.get(episode.mainVideoAssetId) ?? null,
+      markerCount: markerCountByEpisodeId.get(episode.id) ?? 0,
+    }));
+  }
+
+  async getAssetLibrary() {
+    const [assetsList, usersList, podcastsList, episodesList, adsList, links] = await Promise.all([
+      this.getVideoAssets(),
+      this.getUsers(),
+      this.getPodcasts(),
+      this.getEpisodes(),
+      this.getAds(),
+      this.listAdVideoAssetLinks(),
+    ]);
+    const fallbackUser = usersList[0];
+    if (!fallbackUser) {
+      throw new Error("No users seeded");
+    }
+
+    const userById = new Map(usersList.map((user) => [user.id, user]));
+    const podcastById = new Map(podcastsList.map((podcast) => [podcast.id, podcast]));
+    const episodeByAssetId = new Map(episodesList.map((episode) => [episode.mainVideoAssetId, episode]));
+    const adById = new Map(adsList.map((ad) => [ad.id, ad]));
+    const adByAssetId = new Map<string, Ad>();
+
+    for (const link of links) {
+      const ad = adById.get(link.adId);
+      if (ad && !adByAssetId.has(link.videoAssetId)) {
+        adByAssetId.set(link.videoAssetId, ad);
+      }
+    }
+
+    return assetsList.map((asset): AssetLibraryItem => {
+      const linkedEpisode = episodeByAssetId.get(asset.id) ?? null;
+      const linkedAd = adByAssetId.get(asset.id) ?? null;
+      const podcast = linkedEpisode?.podcastId
+        ? (podcastById.get(linkedEpisode.podcastId) ?? null)
+        : linkedAd?.podcastId
+          ? (podcastById.get(linkedAd.podcastId) ?? null)
+          : null;
+
+      return {
+        id: asset.id,
+        title: asset.title,
+        kind: asset.kind,
+        owner: userById.get(asset.ownerUserId) ?? fallbackUser,
+        uploadedBy: userById.get(asset.uploadedByUserId) ?? fallbackUser,
+        podcast,
+        linkedEpisode,
+        linkedAd,
+        durationMs: asset.durationMs,
+        ingestStatus: asset.ingestStatus,
+        thumbnailUrl: asset.thumbnailUrl,
+        createdAt: asset.createdAt,
+      };
+    });
+  }
+
+  async getPodcastLibrary() {
+    const [podcastsList, usersList, episodesList, adsList] = await Promise.all([
+      this.getPodcasts(),
+      this.getUsers(),
+      this.getEpisodes(),
+      this.getAds(),
+    ]);
+    const fallbackOwner = usersList[0];
+    if (!fallbackOwner) {
+      throw new Error("No users seeded");
+    }
+
+    return podcastsList.map((podcast): PodcastLibraryItem => {
+      const episodes = episodesList.filter((episode) => episode.podcastId === podcast.id);
+      const podcastAds = adsList.filter((ad) => ad.podcastId === podcast.id);
+
+      return {
+        podcast,
+        owner: usersList.find((user) => user.id === podcast.ownerUserId) ?? fallbackOwner,
+        episodeCount: episodes.length,
+        adCount: podcastAds.length,
+        latestEpisode:
+          episodes
+            .slice()
+            .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))[0] ?? null,
+      };
+    });
   }
 
   async getWaveform(assetId: string) {

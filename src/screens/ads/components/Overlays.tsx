@@ -8,18 +8,11 @@ import {
   TestTubes,
   X,
 } from "lucide-react";
-import { useState, type ComponentType } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { MarkerKind } from "@/types/domain";
 import type { LibraryAd, OverlayType } from "../types";
-
-const folders = [
-  { label: "All folders" },
-  { label: "Eight Sleep", children: ["Pod 3", "Q3 Promo", "Athlete Campaign"] },
-  { label: "Brilliant" },
-  { label: "Milligram" },
-];
 
 export function Overlays({
   overlay,
@@ -52,6 +45,23 @@ export function Overlays({
     overlay === "pick-static-ad" || overlay === "pick-ab-ads";
   const isStaticMode = overlay === "pick-static-ad";
   const [selectedMarkerKind, setSelectedMarkerKind] = useState<MarkerKind | null>(null);
+  const folders = useMemo<Array<{ label: string; children?: string[] }>>(() => {
+    const groupedCampaigns = new Map<string, Set<string>>();
+
+    for (const ad of libraryAds) {
+      const campaigns = groupedCampaigns.get(ad.brand) ?? new Set<string>();
+      campaigns.add(ad.series);
+      groupedCampaigns.set(ad.brand, campaigns);
+    }
+
+    return [
+      { label: "All folders" },
+      ...Array.from(groupedCampaigns.entries()).map(([label, campaigns]) => ({
+        label,
+        children: Array.from(campaigns).sort(),
+      })),
+    ];
+  }, [libraryAds]);
   const handleClose = () => {
     setSelectedMarkerKind(null);
     onClose();
@@ -171,7 +181,7 @@ export function Overlays({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)]">
-                  A/B test
+                  Ad library
                 </h3>
                 <p className="mt-2 text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)] text-muted-foreground">
                   {isStaticMode
@@ -261,7 +271,7 @@ export function Overlays({
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)] text-muted-foreground">
                             <span className="truncate">{ad.meta}</span>
                             <span className="h-1 w-1 shrink-0 rounded-full bg-brand-dot" />
-                            <span className="truncate">Denis Loginoff</span>
+                            <span className="truncate">{ad.brand}</span>
                           </div>
                         </div>
                         <div

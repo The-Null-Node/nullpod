@@ -1,4 +1,8 @@
-import { TIMELINE_WAVEFORM_BAR_GAP_PX, TIMELINE_WAVEFORM_BAR_WIDTH_PX } from "@/screens/ads/constants";
+import {
+  TIMELINE_WAVEFORM_BAR_GAP_PX,
+  TIMELINE_WAVEFORM_BAR_WIDTH_PX,
+  TIMELINE_WAVEFORM_HEIGHT_SCALE,
+} from "@/screens/ads/constants";
 
 type TimelineWaveformsProps = {
   samples: number[];
@@ -8,6 +12,10 @@ type TimelineWaveformsProps = {
 // Pink spans own their waveform lines so each segment can stay full-height while
 // keeping the visible bars capped to half the marker/span height.
 export function TimelineWaveforms({ samples, widthPx }: TimelineWaveformsProps) {
+  if (!samples.length) {
+    return null;
+  }
+
   const barsToRender = Math.max(
     1,
     Math.floor(widthPx / (TIMELINE_WAVEFORM_BAR_WIDTH_PX + TIMELINE_WAVEFORM_BAR_GAP_PX)),
@@ -31,7 +39,7 @@ export function TimelineWaveforms({ samples, widthPx }: TimelineWaveformsProps) 
             className="shrink-0 rounded-full bg-white/35"
             style={{
               width: `${TIMELINE_WAVEFORM_BAR_WIDTH_PX}px`,
-              height: `${Math.max(10, sample * 100)}%`,
+              height: `${Math.min(100, Math.max(10, sample * 100 * TIMELINE_WAVEFORM_HEIGHT_SCALE))}%`,
               opacity: 0.34,
             }}
           />

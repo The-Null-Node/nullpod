@@ -1,13 +1,25 @@
+import { randomUUID } from "node:crypto";
 import { count } from "drizzle-orm";
 import { db } from "./client";
 import { stringifyJson } from "./json";
 import {
+  mockCatalog,
+  type MockCatalogVideoAsset,
+} from "./mock-catalog";
+import {
   adMarkers,
+  adVideoAssets,
   ads,
+  editorSessions,
+  exportJobs,
+  podcasts,
   podcastEpisodes,
   sources,
+  timelineSnapshots,
   users,
   videoAssets,
+  videoClips,
+  videoViews,
   waveforms,
 } from "./schema";
 
@@ -32,201 +44,225 @@ const createMockSamples = (countValue: number, seed = 1) => {
 const hashAsset = (assetId: string) =>
   assetId.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0) || 1;
 
+const localMediaUrl = (relativePath: string) =>
+  `/api/local-media/${relativePath.split("/").map(encodeURIComponent).join("/")}`;
+
+const buildSeededVideoAssetRow = (asset: MockCatalogVideoAsset, createdAt: string) => {
+  if (asset.storage === "cloudflare_stream") {
+    return {
+      id: asset.id,
+      kind: asset.kind,
+      title: asset.title,
+      description: asset.description,
+      sourceUrl: null,
+      durationMs: asset.durationMs,
+      ownerUserId: asset.ownerUserId,
+      uploadedByUserId: asset.uploadedByUserId,
+      provider: "cloudflare_stream" as const,
+      providerAssetId: asset.providerAssetId,
+      ingestStatus: "ready" as const,
+      playbackHlsUrl: asset.playbackHlsUrl,
+      playbackDashUrl: asset.playbackDashUrl,
+      downloadUrl: null,
+      previewUrl: asset.previewUrl,
+      thumbnailUrl: asset.thumbnailUrl,
+      metadataJson: stringifyJson({
+        seeded: true,
+        storage: "cloudflare_stream",
+      }),
+      createdAt,
+    };
+  }
+
+  return {
+    id: asset.id,
+    kind: asset.kind,
+    title: asset.title,
+    description: asset.description,
+    sourceUrl: localMediaUrl(asset.relativePath),
+    durationMs: asset.durationMs,
+    ownerUserId: asset.ownerUserId,
+    uploadedByUserId: asset.uploadedByUserId,
+    provider: "external_url" as const,
+    providerAssetId: null,
+    ingestStatus: "ready" as const,
+    playbackHlsUrl: null,
+    playbackDashUrl: null,
+    downloadUrl: localMediaUrl(asset.relativePath),
+    previewUrl: localMediaUrl(asset.relativePath),
+    thumbnailUrl: localMediaUrl(asset.thumbnailPath),
+    metadataJson: stringifyJson({
+      seeded: true,
+      relativePath: asset.relativePath,
+      storage: "local",
+    }),
+    createdAt,
+  };
+};
+
+const shouldSeedWaveform = (asset: MockCatalogVideoAsset | undefined) =>
+  asset?.storage !== "cloudflare_stream";
+
+export const resetAndSeedDatabase = () => {
+  const now = new Date().toISOString();
+
+  db.transaction((tx) => {
+    tx.delete(exportJobs).run();
+    tx.delete(videoViews).run();
+    tx.delete(timelineSnapshots).run();
+    tx.delete(editorSessions).run();
+    tx.delete(videoClips).run();
+    tx.delete(adMarkers).run();
+    tx.delete(waveforms).run();
+    tx.delete(adVideoAssets).run();
+    tx.delete(ads).run();
+    tx.delete(podcastEpisodes).run();
+    tx.delete(videoAssets).run();
+    tx.delete(podcasts).run();
+    tx.delete(sources).run();
+    tx.delete(users).run();
+
+    tx.insert(users)
+      .values(
+        mockCatalog.users.map((user) => ({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          createdAt: now,
+        })),
+      )
+      .run();
+
+    tx.insert(podcasts)
+      .values(
+        mockCatalog.podcasts.map((podcast) => ({
+          id: podcast.id,
+          name: podcast.name,
+          slug: podcast.slug,
+          description: podcast.description,
+          coverImageUrl: localMediaUrl(podcast.coverPath),
+          ownerUserId: podcast.ownerUserId,
+          createdAt: now,
+        })),
+      )
+      .run();
+
+    tx.insert(sources)
+      .values(
+        mockCatalog.sources.map((source) => ({
+          id: source.id,
+          name: source.name,
+          description: source.description,
+          createdAt: now,
+        })),
+      )
+      .run();
+
+    tx.insert(videoAssets)
+      .values(
+        mockCatalog.videoAssets.map((asset) => buildSeededVideoAssetRow(asset, now)),
+      )
+      .run();
+
+    tx.insert(podcastEpisodes)
+      .values(
+        mockCatalog.episodes.map((episode) => ({
+          id: episode.id,
+          podcastId: episode.podcastId,
+          title: episode.title,
+          description: episode.description,
+          episodeNumber: episode.episodeNumber,
+          publishedAt: episode.publishedAt,
+          thumbnailUrl: localMediaUrl(episode.thumbnailPath),
+          durationMs: episode.durationMs,
+          status: episode.status,
+          ownerUserId: episode.ownerUserId,
+          mainVideoAssetId: episode.mainVideoAssetId,
+          createdAt: now,
+        })),
+      )
+      .run();
+
+    tx.insert(ads)
+      .values(
+        mockCatalog.ads.map((ad) => ({
+          id: ad.id,
+          sourceId: ad.sourceId,
+          podcastId: ad.podcastId,
+          primaryVideoAssetId: ad.primaryVideoAssetId,
+          title: ad.title,
+          description: ad.description,
+          brand: ad.brand,
+          campaign: ad.campaign,
+          status: ad.status,
+          ownerUserId: ad.ownerUserId,
+          createdAt: now,
+        })),
+      )
+      .run();
+
+    tx.insert(adVideoAssets)
+      .values(
+        mockCatalog.ads.flatMap((ad) =>
+          ad.assets.map((assetLink) => ({
+            id: `ad_asset_${randomUUID()}`,
+            adId: ad.id,
+            videoAssetId: assetLink.videoAssetId,
+            label: assetLink.label,
+            isPrimary: assetLink.isPrimary,
+            sortOrder: assetLink.sortOrder,
+            createdAt: now,
+          })),
+        ),
+      )
+      .run();
+
+    tx.insert(adMarkers)
+      .values(
+        mockCatalog.markers.map((marker) => ({
+          id: marker.id,
+          episodeId: marker.episodeId,
+          kind: marker.kind,
+          timeMs: marker.timeMs,
+          staticAdId: marker.staticAdId ?? null,
+          abAdIdsJson: stringifyJson(marker.abAdIds ?? null),
+          autoPoolTag: marker.autoPoolTag ?? null,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      )
+      .run();
+
+    const videoAssetById = new Map(
+      mockCatalog.videoAssets.map((asset) => [asset.id, asset]),
+    );
+    const waveformRows = mockCatalog.episodes
+      .filter((episode) => shouldSeedWaveform(videoAssetById.get(episode.mainVideoAssetId)))
+      .map((episode) => {
+        const durationSeconds = Math.max(1, Math.ceil(episode.durationMs / 1000));
+        const countValue = durationSeconds * DEFAULT_WAVEFORM_SAMPLES_PER_SECOND;
+
+        return {
+          videoAssetId: episode.mainVideoAssetId,
+          durationMs: episode.durationMs,
+          samplesJson: stringifyJson(
+            createMockSamples(countValue, hashAsset(episode.mainVideoAssetId)),
+          ),
+          samplesPerSecond: DEFAULT_WAVEFORM_SAMPLES_PER_SECOND,
+          updatedAt: now,
+        };
+      });
+
+    if (waveformRows.length > 0) {
+      tx.insert(waveforms).values(waveformRows).run();
+    }
+  });
+};
+
 export const seedDatabaseIfEmpty = () => {
   const existingUsers = db.select({ value: count() }).from(users).get();
   if ((existingUsers?.value ?? 0) > 0) return;
 
-  const now = new Date().toISOString();
-
-  db.transaction((tx) => {
-    tx.insert(users).values([
-      {
-        id: "u_1",
-        name: "Emma Warren",
-        email: "emma@vidpod.dev",
-        role: "admin",
-        createdAt: now,
-      },
-      {
-        id: "u_2",
-        name: "Denis Loginoff",
-        email: "denis@vidpod.dev",
-        role: "editor",
-        createdAt: now,
-      },
-    ]).run();
-
-    tx.insert(sources).values([
-      {
-        id: "src_eight_sleep",
-        name: "Eight Sleep",
-        description: "Primary sponsor source for sleep-tech campaigns.",
-        createdAt: now,
-      },
-      {
-        id: "src_brilliant",
-        name: "Brilliant",
-        description: "Education sponsor source for science campaigns.",
-        createdAt: now,
-      },
-    ]).run();
-
-    tx.insert(videoAssets).values([
-      {
-        id: "v_episode_1",
-        kind: "podcast",
-        title: "Episode 503 - Longevity Expert",
-        description: "Main podcast source video for the episode.",
-        sourceUrl:
-          "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-        durationMs: 3_600_000,
-        ownerUserId: "u_1",
-        uploadedByUserId: "u_2",
-        provider: "external_url",
-        providerAssetId: null,
-        ingestStatus: "ready",
-        playbackHlsUrl: null,
-        playbackDashUrl: null,
-        downloadUrl: null,
-        previewUrl: null,
-        thumbnailUrl: "/window.svg",
-        metadataJson: stringifyJson({ title: "Episode 503" }),
-        createdAt: now,
-      },
-      {
-        id: "va_ad_1",
-        kind: "ad",
-        title: "Eight Sleep Q4 Pod 3 - v1",
-        description: "Primary ad creative for the Eight Sleep campaign.",
-        sourceUrl:
-          "https://storage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-        durationMs: 45_000,
-        ownerUserId: "u_1",
-        uploadedByUserId: "u_2",
-        provider: "external_url",
-        providerAssetId: null,
-        ingestStatus: "ready",
-        playbackHlsUrl: null,
-        playbackDashUrl: null,
-        downloadUrl: null,
-        previewUrl: null,
-        thumbnailUrl: "/globe.svg",
-        metadataJson: stringifyJson({ adId: "ad_1" }),
-        createdAt: now,
-      },
-      {
-        id: "va_ad_2",
-        kind: "ad",
-        title: "Brilliant Biology",
-        description: "Primary ad creative for the Brilliant biology spot.",
-        sourceUrl:
-          "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-        durationMs: 30_000,
-        ownerUserId: "u_1",
-        uploadedByUserId: "u_1",
-        provider: "external_url",
-        providerAssetId: null,
-        ingestStatus: "ready",
-        playbackHlsUrl: null,
-        playbackDashUrl: null,
-        downloadUrl: null,
-        previewUrl: null,
-        thumbnailUrl: "/file.svg",
-        metadataJson: stringifyJson({ adId: "ad_2" }),
-        createdAt: now,
-      },
-    ]).run();
-
-    tx.insert(ads).values([
-      {
-        id: "ad_1",
-        sourceId: "src_eight_sleep",
-        primaryVideoAssetId: "va_ad_1",
-        title: "Eight Sleep Q4 Pod 3 - v1",
-        description: "Sleep optimization ad with Pod 3 focus.",
-        brand: "Eight Sleep",
-        campaign: "Pod 3",
-        status: "active",
-        ownerUserId: "u_1",
-        createdAt: now,
-      },
-      {
-        id: "ad_2",
-        sourceId: "src_brilliant",
-        primaryVideoAssetId: "va_ad_2",
-        title: "Brilliant Biology",
-        description: "Education ad focused on biology learning.",
-        brand: "Brilliant",
-        campaign: "Biology",
-        status: "active",
-        ownerUserId: "u_1",
-        createdAt: now,
-      },
-    ]).run();
-
-    tx.insert(podcastEpisodes).values([
-      {
-        id: "ep_503",
-        title: "The Longevity Expert: The Truth About Ozempic",
-        description: "Seed podcast episode for the ads workspace.",
-        publishedAt: "2024-04-12T00:00:00.000Z",
-        ownerUserId: "u_1",
-        mainVideoAssetId: "v_episode_1",
-        createdAt: now,
-      },
-    ]).run();
-
-    tx.insert(adMarkers).values([
-      {
-        id: "m_1",
-        episodeId: "ep_503",
-        kind: "auto",
-        timeMs: 30_000,
-        staticAdId: null,
-        abAdIdsJson: null,
-        autoPoolTag: "default",
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: "m_2",
-        episodeId: "ep_503",
-        kind: "static",
-        timeMs: 320_000,
-        staticAdId: "ad_1",
-        abAdIdsJson: null,
-        autoPoolTag: null,
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: "m_3",
-        episodeId: "ep_503",
-        kind: "a_b",
-        timeMs: 495_000,
-        staticAdId: null,
-        abAdIdsJson: stringifyJson(["ad_1", "ad_2"]),
-        autoPoolTag: null,
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]).run();
-
-    const episodeAssetId = "v_episode_1";
-    const durationMs = 3_600_000;
-    const durationSeconds = Math.max(1, Math.ceil(durationMs / 1000));
-    const countValue = durationSeconds * DEFAULT_WAVEFORM_SAMPLES_PER_SECOND;
-
-    tx.insert(waveforms).values([
-      {
-        videoAssetId: episodeAssetId,
-        durationMs,
-        samplesJson: stringifyJson(
-          createMockSamples(countValue, hashAsset(episodeAssetId)),
-        ),
-        samplesPerSecond: DEFAULT_WAVEFORM_SAMPLES_PER_SECOND,
-        updatedAt: now,
-      },
-    ]).run();
-  });
+  resetAndSeedDatabase();
 };

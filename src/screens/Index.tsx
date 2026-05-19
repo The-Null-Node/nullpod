@@ -18,10 +18,7 @@ import { usePlaybackStore } from "@/stores/use-playback-store";
 import { getTimelineScaleFromZoom, useTimelineStore } from "@/stores/use-timeline-store";
 import { useUiStore } from "@/stores/use-ui-store";
 import videoFrame from "@/assets/video-frame.jpg";
-import {
-  formatTime,
-  TIMELINE_PLAYBACK_PREVIEW_THROTTLE_MS,
-} from "@/screens/ads/constants";
+import { formatTime } from "@/screens/ads/constants";
 import { MarkersPanel } from "@/screens/ads/components/MarkersPanel";
 import { Overlays } from "@/screens/ads/components/Overlays";
 import { PlayerPanel } from "@/screens/ads/components/PlayerPanel";
@@ -108,68 +105,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
   const loggedWaveformAssetIdRef = useRef<string | null>(null);
   const loggedSegmentSignatureRef = useRef<string | null>(null);
   const playbackRafRef = useRef<number | null>(null);
-  const playbackPreviewTimerRef = useRef<number | null>(null);
-  const queuedPlaybackPreviewRef = useRef<TimelineMarkerPreview | null>(null);
-  const lastPlaybackPreviewSyncAtRef = useRef(0);
   const [seekToken, setSeekToken] = useState(0);
-  const [playbackPreview, setPlaybackPreview] = useState<TimelineMarkerPreview | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (playbackPreviewTimerRef.current !== null) {
-        window.clearTimeout(playbackPreviewTimerRef.current);
-        playbackPreviewTimerRef.current = null;
-      }
-      queuedPlaybackPreviewRef.current = null;
-    };
-  }, []);
-
-  const handleMarkerPreviewChange = useCallback(
-    (nextPreview: TimelineMarkerPreview | null) => {
-      if (!nextPreview) {
-        if (playbackPreviewTimerRef.current !== null) {
-          window.clearTimeout(playbackPreviewTimerRef.current);
-          playbackPreviewTimerRef.current = null;
-        }
-        queuedPlaybackPreviewRef.current = null;
-        lastPlaybackPreviewSyncAtRef.current = Date.now();
-        setPlaybackPreview(null);
-        return;
-      }
-
-      queuedPlaybackPreviewRef.current = nextPreview;
-      const now = Date.now();
-      const elapsed = now - lastPlaybackPreviewSyncAtRef.current;
-      const schedulePreview =
-        playbackPreview === null || elapsed < TIMELINE_PLAYBACK_PREVIEW_THROTTLE_MS;
-
-      if (!schedulePreview) {
-        lastPlaybackPreviewSyncAtRef.current = now;
-        setPlaybackPreview(nextPreview);
-        return;
-      }
-
-      if (playbackPreviewTimerRef.current !== null) {
-        return;
-      }
-
-      const delay = playbackPreview === null
-        ? TIMELINE_PLAYBACK_PREVIEW_THROTTLE_MS
-        : TIMELINE_PLAYBACK_PREVIEW_THROTTLE_MS - elapsed;
-
-      playbackPreviewTimerRef.current = window.setTimeout(() => {
-        playbackPreviewTimerRef.current = null;
-        const queuedPreview = queuedPlaybackPreviewRef.current;
-        if (!queuedPreview) {
-          return;
-        }
-
-        lastPlaybackPreviewSyncAtRef.current = Date.now();
-        setPlaybackPreview(queuedPreview);
-      }, Math.max(0, delay));
-    },
-    [playbackPreview],
-  );
+  const [markerPreview, setMarkerPreview] = useState<TimelineMarkerPreview | null>(null);
 
   useEffect(() => {
     setSelectedEpisodeId(episodeId);
@@ -231,39 +168,39 @@ export default function Index({ episodeId }: { episodeId: string }) {
   }, [playbackPlan, selectedVideo]);
 
   const previewMarkerSourceTimeById = useMemo(() => {
-    if (!playbackPreview || !basePlaybackPlan || !selectedVideo) {
+    if (!markerPreview || !basePlaybackPlan || !selectedVideo) {
       return null;
     }
 
     const previewLookupPlan = buildPlaybackPlanForMarkers(
       selectedVideo,
-      markerRows.filter((marker) => marker.id !== playbackPreview.markerId),
+      markerRows.filter((marker) => marker.id !== markerPreview.markerId),
       adRows,
       preferredAdSelections,
     );
 
     const compositionTimeMs =
-      (playbackPreview.rawStartPct / 100) * Math.max(basePlaybackPlan.composedDurationMs, 1);
+      (markerPreview.rawStartPct / 100) * Math.max(basePlaybackPlan.composedDurationMs, 1);
     const previewSourceTimeMs = Math.floor(
       getSourceTimeFromCompositionTime(previewLookupPlan, compositionTimeMs),
     );
 
     console.log("[playback-plan] preview-source-map", {
       episodeId: selectedEpisodeId,
-      markerId: playbackPreview.markerId,
-      rawStartPct: playbackPreview.rawStartPct,
+      markerId: markerPreview.markerId,
+      rawStartPct: markerPreview.rawStartPct,
       previewCompositionTimeMs: compositionTimeMs,
       previewSourceTimeMs,
       lookupDurationMs: previewLookupPlan.composedDurationMs,
     });
 
     return {
-      [playbackPreview.markerId]: previewSourceTimeMs,
+      [markerPreview.markerId]: previewSourceTimeMs,
     };
   }, [
     adRows,
     basePlaybackPlan,
-    playbackPreview,
+    markerPreview,
     markerRows,
     preferredAdSelections,
     selectedEpisodeId,
@@ -290,7 +227,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
       return basePlaybackPlan;
     }
 
-    if (!playbackPreview) {
+    if (!markerPreview) {
       return basePlaybackPlan;
     }
 
@@ -300,7 +237,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
       adRows,
       preferredAdSelections,
     );
-  }, [adRows, basePlaybackPlan, playbackPreview, preferredAdSelections, previewMarkerRows, selectedVideo]);
+  }, [adRows, basePlaybackPlan, markerPreview, preferredAdSelections, previewMarkerRows, selectedVideo]);
 
   const markerCompositionStartById = useMemo(
     () =>
@@ -328,18 +265,18 @@ export default function Index({ episodeId }: { episodeId: string }) {
     [basePlaybackPlan, markerRows],
   );
 
-  const basePlaybackSegmentByMarkerId = useMemo(
+  const playbackSegmentByMarkerId = useMemo(
     () =>
       new Map(
-        (basePlaybackPlan?.segments ?? [])
+        (effectivePlaybackPlan?.segments ?? [])
           .filter((segment) => segment.markerId)
           .map((segment) => [segment.markerId!, segment]),
       ),
-    [basePlaybackPlan],
+    [effectivePlaybackPlan],
   );
 
   useEffect(() => {
-    if (!playbackPreview || !effectivePlaybackPlan) {
+    if (!markerPreview || !effectivePlaybackPlan) {
       return;
     }
 
@@ -351,19 +288,19 @@ export default function Index({ episodeId }: { episodeId: string }) {
       ? getPlaybackSegmentAtTime(basePlaybackPlan, currentTimeMs)
       : null;
     const previewMarker = previewMarkerRows.find(
-      (marker) => marker.id === playbackPreview.markerId,
+      (marker) => marker.id === markerPreview.markerId,
     );
 
     console.log("[playback-plan] preview-active", {
       episodeId: selectedEpisodeId,
-      markerId: playbackPreview.markerId,
-      rawStartPct: playbackPreview.rawStartPct,
+      markerId: markerPreview.markerId,
+      rawStartPct: markerPreview.rawStartPct,
       composedDurationMs: effectivePlaybackPlan.composedDurationMs,
       previewMarkerSourceTimeMs: previewMarker?.timeMs ?? null,
       previewMarkerBaseCompositionMs:
-        baseMarkerCompositionStartById[playbackPreview.markerId] ?? null,
+        baseMarkerCompositionStartById[markerPreview.markerId] ?? null,
       previewMarkerEffectiveCompositionMs:
-        markerCompositionStartById[playbackPreview.markerId] ?? null,
+        markerCompositionStartById[markerPreview.markerId] ?? null,
       basePlanComposedDurationMs: basePlaybackPlan?.composedDurationMs ?? null,
       previewPlanComposedDurationMs: effectivePlaybackPlan.composedDurationMs,
       baseActiveSegment: baseActiveSegment
@@ -391,7 +328,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
     currentTimeMs,
     effectivePlaybackPlan,
     markerCompositionStartById,
-    playbackPreview,
+    markerPreview,
     previewMarkerRows,
     selectedEpisodeId,
   ]);
@@ -711,8 +648,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
     return [...markerRows]
       .sort((a, b) => a.timeMs - b.timeMs)
       .map((marker) => {
-        const compositionStartMs =
-          baseMarkerCompositionStartById[marker.id] ?? marker.timeMs;
+        const compositionStartMs = markerCompositionStartById[marker.id] ?? marker.timeMs;
 
         return {
           id: marker.id,
@@ -733,12 +669,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
           isSelected: marker.id === activeMarkerId,
         };
       });
-  }, [
-    activeMarkerId,
-    baseMarkerCompositionStartById,
-    durationMsForTimeline,
-    markerRows,
-  ]);
+  }, [activeMarkerId, durationMsForTimeline, markerCompositionStartById, markerRows]);
 
   const adById: TimelineAdMap = Object.fromEntries(
     adRows.map((ad) => [ad.id, ad]),
@@ -768,9 +699,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
     return [...markerRows]
       .sort((a, b) => a.timeMs - b.timeMs)
       .flatMap((marker): TimelineRenderMarker[] => {
-        const compositionStartMs =
-          baseMarkerCompositionStartById[marker.id] ?? marker.timeMs;
-        const resolvedSegment = basePlaybackSegmentByMarkerId.get(marker.id);
+        const compositionStartMs = markerCompositionStartById[marker.id] ?? marker.timeMs;
+        const resolvedSegment = playbackSegmentByMarkerId.get(marker.id);
         const startPct = (compositionStartMs / durationMsForTimeline) * 100;
         const timeLabel = formatTime(compositionStartMs);
 
@@ -834,10 +764,10 @@ export default function Index({ episodeId }: { episodeId: string }) {
     activeMarkerId,
     adById,
     adRows,
-    baseMarkerCompositionStartById,
-    basePlaybackSegmentByMarkerId,
     durationMsForTimeline,
+    markerCompositionStartById,
     markerRows,
+    playbackSegmentByMarkerId,
   ]);
 
   const libraryAds = useMemo<LibraryAd[]>(() => {
@@ -1176,7 +1106,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
         onSelectMarker={setActiveMarkerId}
         adById={adById}
         onMarkerCommit={(updates) => updateMarkersMutation.mutate(updates)}
-        onMarkerPreviewChange={handleMarkerPreviewChange}
+        onMarkerPreviewChange={setMarkerPreview}
         renderedMarkers={renderedMarkers}
       />
       <Overlays

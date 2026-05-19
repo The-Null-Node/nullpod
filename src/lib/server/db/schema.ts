@@ -15,6 +15,16 @@ export const sources = sqliteTable("sources", {
   createdAt: text("created_at").notNull(),
 });
 
+export const podcasts = sqliteTable("podcasts", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  description: text("description"),
+  coverImageUrl: text("cover_image_url"),
+  ownerUserId: text("owner_user_id").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
 export const videoAssets = sqliteTable("video_assets", {
   id: text("id").primaryKey(),
   kind: text("kind", {
@@ -45,6 +55,7 @@ export const videoAssets = sqliteTable("video_assets", {
 export const ads = sqliteTable("ads", {
   id: text("id").primaryKey(),
   sourceId: text("source_id").notNull(),
+  podcastId: text("podcast_id"),
   primaryVideoAssetId: text("primary_video_asset_id"),
   title: text("title").notNull(),
   description: text("description"),
@@ -57,13 +68,37 @@ export const ads = sqliteTable("ads", {
 
 export const podcastEpisodes = sqliteTable("podcast_episodes", {
   id: text("id").primaryKey(),
+  podcastId: text("podcast_id"),
   title: text("title").notNull(),
   description: text("description"),
+  episodeNumber: integer("episode_number"),
   publishedAt: text("published_at"),
+  thumbnailUrl: text("thumbnail_url"),
+  durationMs: integer("duration_ms").notNull().default(0),
+  status: text("status", { enum: ["draft", "published"] }).notNull().default("draft"),
   ownerUserId: text("owner_user_id").notNull(),
   mainVideoAssetId: text("main_video_asset_id").notNull(),
   createdAt: text("created_at").notNull(),
 });
+
+export const adVideoAssets = sqliteTable(
+  "ad_video_assets",
+  {
+    id: text("id").primaryKey(),
+    adId: text("ad_id").notNull(),
+    videoAssetId: text("video_asset_id").notNull(),
+    label: text("label"),
+    isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => ({
+    adAssetIdx: uniqueIndex("ad_video_assets_ad_asset_idx").on(
+      table.adId,
+      table.videoAssetId,
+    ),
+  }),
+);
 
 export const waveforms = sqliteTable("waveforms", {
   videoAssetId: text("video_asset_id").primaryKey(),

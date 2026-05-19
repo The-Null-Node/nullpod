@@ -5,6 +5,19 @@ type PlaybackState = {
   currentTimeMs: number;
   durationMs: number;
   isPlaying: boolean;
+  activeSegmentId: string | null;
+  activeAssetId: string | null;
+  hydratePlayback: (state: {
+    currentTimeMs: number;
+    durationMs: number;
+    isPlaying?: boolean;
+    activeSegmentId?: string | null;
+    activeAssetId?: string | null;
+  }) => void;
+  setActiveSegment: (state: {
+    activeSegmentId: string | null;
+    activeAssetId: string | null;
+  }) => void;
   setTimeMs: (timeMs: number) => void;
   setDurationMs: (durationMs: number) => void;
   togglePlay: () => void;
@@ -17,6 +30,24 @@ export const usePlaybackStore = create<PlaybackState>()(
       currentTimeMs: 0,
       durationMs: 0,
       isPlaying: false,
+      activeSegmentId: null,
+      activeAssetId: null,
+      hydratePlayback: ({
+        currentTimeMs,
+        durationMs,
+        isPlaying = false,
+        activeSegmentId = null,
+        activeAssetId = null,
+      }) =>
+        set({
+          currentTimeMs,
+          durationMs,
+          isPlaying,
+          activeSegmentId,
+          activeAssetId,
+        }),
+      setActiveSegment: ({ activeSegmentId, activeAssetId }) =>
+        set({ activeSegmentId, activeAssetId }),
       setTimeMs: (currentTimeMs) => set({ currentTimeMs }),
       setDurationMs: (durationMs) => set({ durationMs }),
       togglePlay: () => set({ isPlaying: !get().isPlaying }),

@@ -76,6 +76,11 @@ export type TimelineMarkerPreview = {
   anchorTrail: TimelinePreviewAnchor[];
 };
 
+export type TimelineDragViewportPreview = {
+  markerId: string;
+  rawCenterPx: number;
+};
+
 // Marker components share drag/snap interactions, but keep their own data
 // contracts so static markers can resolve thumbnails while auto markers stay lean.
 export type BaseTimelineMarkerProps = {
@@ -86,6 +91,7 @@ export type BaseTimelineMarkerProps = {
   timeMs: number;
   isSelected: boolean;
   timelineRef: RefObject<HTMLDivElement | null>;
+  getScrollLeft: () => number;
   onCommit: (
     id: string,
     rawStartPct: number,
@@ -93,6 +99,8 @@ export type BaseTimelineMarkerProps = {
   ) => void;
   onPreviewChange: (preview: TimelineMarkerPreview | null) => void;
   onSelect: (id: string) => void;
+  onInteractionStart: (markerId: string) => void;
+  onInteractionEnd: (markerId: string) => void;
   clampPreviewPosition: (id: string, desiredPosition: number) => number;
   getPreviewAnchor: (id: string, rawStartPct: number) => TimelinePreviewAnchor | null;
 };

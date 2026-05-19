@@ -1,0 +1,42 @@
+[
+  {
+    "id": "va_ep_503",
+    "durationMs": 6236700,
+    "storage": "cloudflare_stream",
+    "providerAssetId": "342d826d2f635ca23a5191339c569637",
+    "playbackHlsUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/342d826d2f635ca23a5191339c569637/manifest/video.m3u8",
+    "playbackDashUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/342d826d2f635ca23a5191339c569637/manifest/video.mpd",
+    "thumbnailUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/342d826d2f635ca23a5191339c569637/thumbnails/thumbnail.jpg",
+    "previewUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/342d826d2f635ca23a5191339c569637/watch"
+  },
+  {
+    "id": "va_ad_es_1",
+    "durationMs": 125000,
+    "storage": "cloudflare_stream",
+    "providerAssetId": "1acd3e36f5d305f6de0af8093f5eb00c",
+    "playbackHlsUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/1acd3e36f5d305f6de0af8093f5eb00c/manifest/video.m3u8",
+    "playbackDashUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/1acd3e36f5d305f6de0af8093f5eb00c/manifest/video.mpd",
+    "thumbnailUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/1acd3e36f5d305f6de0af8093f5eb00c/thumbnails/thumbnail.jpg",
+    "previewUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/1acd3e36f5d305f6de0af8093f5eb00c/watch"
+  },
+  {
+    "id": "va_ad_br_1",
+    "durationMs": 808500,
+    "storage": "cloudflare_stream",
+    "providerAssetId": "f1fefb04a9113958db2f1e0d63a6167a",
+    "playbackHlsUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/f1fefb04a9113958db2f1e0d63a6167a/manifest/video.m3u8",
+    "playbackDashUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/f1fefb04a9113958db2f1e0d63a6167a/manifest/video.mpd",
+    "thumbnailUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/f1fefb04a9113958db2f1e0d63a6167a/thumbnails/thumbnail.jpg",
+    "previewUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/f1fefb04a9113958db2f1e0d63a6167a/watch"
+  },
+  {
+    "id": "va_ad_ag1_1",
+    "durationMs": 60000,
+    "storage": "cloudflare_stream",
+    "providerAssetId": "7dab8044180ef84bd29cd2fc27d110b6",
+    "playbackHlsUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/7dab8044180ef84bd29cd2fc27d110b6/manifest/video.m3u8",
+    "playbackDashUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/7dab8044180ef84bd29cd2fc27d110b6/manifest/video.mpd",
+    "thumbnailUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/7dab8044180ef84bd29cd2fc27d110b6/thumbnails/thumbnail.jpg",
+    "previewUrl": "https://customer-y4nmwus7fy0nprd4.cloudflarestream.com/7dab8044180ef84bd29cd2fc27d110b6/watch"
+  }
+]

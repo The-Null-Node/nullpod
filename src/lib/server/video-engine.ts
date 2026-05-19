@@ -3,27 +3,21 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type {
+  AdsEditorView,
   AdAsset,
+  PlaybackPlan,
   ExportJob,
-  PodcastEpisode,
   TimelineSnapshot,
   TimelineSnapshotState,
   VideoAsset,
 } from "@/types/domain";
 import { getExportDirectory } from "@/lib/server/env";
+import { buildPlaybackPlanForMarkers, getResolvedAdForMarker } from "@/lib/playback-plan";
 import type { DataStore } from "./data-store";
 import type { VideoProvider } from "./video-provider";
 
-export type EditorView = {
-  episode: PodcastEpisode;
-  mainVideoAsset: VideoAsset;
-  adAssets: AdAsset[];
-  markers: TimelineSnapshotState["markers"];
-  latestSnapshot: TimelineSnapshot | null;
-};
-
 export interface VideoEngine {
-  getEditorView(episodeId: string): Promise<EditorView>;
+  getEditorView(episodeId: string, userId: string): Promise<AdsEditorView>;
   commitSnapshot(episodeId: string, userId: string): Promise<TimelineSnapshot>;
   createExportJob(episodeId: string, snapshotId: string): Promise<ExportJob>;
   runExportJob(jobId: string): Promise<ExportJob>;
@@ -44,33 +38,6 @@ const execCommand = async (command: string, args: string[]) => {
   });
 };
 
-const getPrimaryAdById = (adAssets: AdAsset[]) =>
-  Object.fromEntries(adAssets.map((asset) => [asset.id, asset]));
-
-const getResolvedAdForMarker = (
-  state: TimelineSnapshotState,
-  adAssets: AdAsset[],
-  marker: TimelineSnapshotState["markers"][number],
-) => {
-  const byId = getPrimaryAdById(adAssets);
-
-  if (marker.kind === "static" && marker.staticAdId) {
-    return byId[marker.staticAdId] ?? null;
-  }
-
-  if (marker.kind === "a_b") {
-    const preferred = state.preferredAdSelections?.[marker.id];
-    if (preferred && byId[preferred]) return byId[preferred];
-    const fallback = marker.abAdIds?.[0];
-    return fallback ? byId[fallback] ?? null : null;
-  }
-
-  const preferred = state.preferredAdSelections?.[marker.id];
-  if (preferred && byId[preferred]) return byId[preferred];
-
-  return adAssets.find((asset) => asset.status === "active") ?? null;
-};
-
 const getRenderableSourceUrl = (asset: VideoAsset | AdAsset) =>
   asset.downloadUrl ?? asset.sourceUrl ?? asset.streamUrl ?? asset.playbackHlsUrl ?? null;
 
@@ -80,7 +47,7 @@ export class LocalVideoEngine implements VideoEngine {
     private readonly videoProvider: VideoProvider,
   ) {}
 
-  async getEditorView(episodeId: string) {
+  async getEditorView(episodeId: string, userId: string) {
     const episode = await this.dataStore.getEpisodeById(episodeId);
     if (!episode) {
       throw new Error(`Episode ${episodeId} not found`);
@@ -93,17 +60,32 @@ export class LocalVideoEngine implements VideoEngine {
       throw new Error(`Main video asset ${episode.mainVideoAssetId} not found`);
     }
 
-    const [adAssets, markers, latestSnapshot] = await Promise.all([
+    const [adAssets, markers, latestSnapshot, waveform, session] = await Promise.all([
       this.dataStore.getAdAssets(),
       this.dataStore.getAdMarkers(episodeId),
       this.dataStore.getLatestSnapshot(episodeId),
+      this.dataStore.getWaveform(mainVideoAsset.id),
+      this.dataStore.getEditorSession(episodeId, userId),
     ]);
+    const markerState: TimelineSnapshotState = {
+      markers,
+      preferredAdSelections: session?.draftState.preferredAdSelections,
+    };
+    const playbackPlan: PlaybackPlan = buildPlaybackPlanForMarkers(
+      mainVideoAsset,
+      markers,
+      adAssets,
+      markerState.preferredAdSelections,
+    );
 
     return {
       episode,
       mainVideoAsset,
       adAssets,
       markers,
+      waveform,
+      playbackPlan,
+      session,
       latestSnapshot,
     };
   }
@@ -210,7 +192,11 @@ export class LocalVideoEngine implements VideoEngine {
           segments.push(episodeSegmentPath);
         }
 
-        const adAsset = getResolvedAdForMarker(snapshot.state, adAssets, marker);
+        const adAsset = getResolvedAdForMarker(
+          adAssets,
+          marker,
+          snapshot.state.preferredAdSelections,
+        );
         const adSource = adAsset ? getRenderableSourceUrl(adAsset) : null;
         if (adAsset && adSource) {
           const adSegmentPath = path.join(workDir, `ad-${index}.mp4`);

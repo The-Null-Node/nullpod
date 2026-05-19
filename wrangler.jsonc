@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+
+  // This repo is not Worker-deployable yet because it still depends on
+  // better-sqlite3, local filesystem access, and ffmpeg child processes.
+  // For now, Wrangler is set up here for Cloudflare auth/account management
+  // and future deployment work once those runtime dependencies are migrated.
+  "name": "videopod",
+  "compatibility_date": "2026-05-12",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+  },
+  "secrets": {
+    "required": ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_STREAM_API_TOKEN"],
+  },
+}

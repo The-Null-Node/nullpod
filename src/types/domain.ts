@@ -17,6 +17,16 @@ export type Source = {
   createdAt: string;
 };
 
+export type Podcast = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  coverImageUrl: string | null;
+  ownerUserId: string;
+  createdAt: string;
+};
+
 export type AssetKind = "podcast" | "ad" | "clip" | "stitched_export";
 
 export type VideoProviderKind = "cloudflare_stream" | "external_url";
@@ -53,6 +63,7 @@ export type VideoAsset = {
 export type Ad = {
   id: string;
   sourceId: string;
+  podcastId: string | null;
   primaryVideoAssetId: string | null;
   title: string;
   description: string | null;
@@ -63,10 +74,21 @@ export type Ad = {
   createdAt: string;
 };
 
+export type AdVideoAssetLink = {
+  id: string;
+  adId: string;
+  videoAssetId: string;
+  label: string | null;
+  isPrimary: boolean;
+  sortOrder: number;
+  createdAt: string;
+};
+
 export type AdAsset = {
   id: string;
   videoAssetId: string | null;
   sourceId: string;
+  podcastId: string | null;
   type: "ad";
   title: string;
   description: string | null;
@@ -92,12 +114,68 @@ export type AdAsset = {
 
 export type PodcastEpisode = {
   id: string;
+  podcastId: string | null;
   title: string;
   description: string | null;
+  episodeNumber: number | null;
   publishedAt: string | null;
+  thumbnailUrl: string | null;
+  durationMs: number;
+  status: "draft" | "published";
   ownerUserId: string;
   mainVideoAssetId: string;
   createdAt?: string;
+};
+
+export type AdLibraryItem = {
+  id: string;
+  title: string;
+  description: string | null;
+  brand: string;
+  campaign: string;
+  status: "active" | "paused";
+  podcast: Podcast | null;
+  owner: User;
+  source: Source | null;
+  primaryAsset: VideoAsset | null;
+  assetCount: number;
+  createdAt: string;
+};
+
+export type EpisodeLibraryItem = {
+  id: string;
+  title: string;
+  episodeNumber: number | null;
+  publishedAt: string | null;
+  durationMs: number;
+  status: "draft" | "published";
+  podcast: Podcast | null;
+  owner: User;
+  mainVideoAsset: VideoAsset | null;
+  markerCount: number;
+};
+
+export type AssetLibraryItem = {
+  id: string;
+  title: string;
+  kind: AssetKind;
+  owner: User;
+  uploadedBy: User;
+  podcast: Podcast | null;
+  linkedEpisode: PodcastEpisode | null;
+  linkedAd: Ad | null;
+  durationMs: number;
+  ingestStatus: VideoAssetIngestStatus;
+  thumbnailUrl: string;
+  createdAt: string;
+};
+
+export type PodcastLibraryItem = {
+  podcast: Podcast;
+  owner: User;
+  episodeCount: number;
+  adCount: number;
+  latestEpisode: PodcastEpisode | null;
 };
 
 export type AdMarker = {
@@ -117,6 +195,28 @@ export type WaveformData = {
   durationMs: number;
   samples: number[];
   samplesPerSecond: number;
+};
+
+export type PlaybackSegment = {
+  id: string;
+  kind: "episode" | "ad";
+  assetId: string;
+  assetTitle: string;
+  providerAssetId: string | null;
+  streamUrl: string;
+  playbackHlsUrl: string | null;
+  playbackDashUrl: string | null;
+  compositionStartMs: number;
+  compositionEndMs: number;
+  sourceStartMs: number;
+  sourceEndMs: number;
+  markerId: string | null;
+  markerTimeMs: number | null;
+};
+
+export type PlaybackPlan = {
+  composedDurationMs: number;
+  segments: PlaybackSegment[];
 };
 
 export type VideoClip = {
@@ -157,6 +257,17 @@ export type EditorSession = {
   zoom: number;
   timelineScale: number;
   updatedAt: string;
+};
+
+export type AdsEditorView = {
+  episode: PodcastEpisode;
+  mainVideoAsset: VideoAsset;
+  adAssets: AdAsset[];
+  markers: AdMarker[];
+  waveform: WaveformData | null;
+  playbackPlan: PlaybackPlan;
+  session: EditorSession | null;
+  latestSnapshot: TimelineSnapshot | null;
 };
 
 export type VideoViewStatus = "draft" | "rendering" | "ready" | "failed";
