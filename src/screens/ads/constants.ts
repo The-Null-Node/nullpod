@@ -22,6 +22,8 @@ export const adsLayoutVars: Record<string, string> = {
   "--ads-track-shell-h":
     "calc(var(--ads-track-frame-h) + var(--ads-playhead-overhang))",
   "--ads-title-w": "520px",
+  "--ads-launcher-card-h": "420px",
+  "--ads-launcher-hero-h": "252px",
   "--ads-panel-p": "20px",
   "--ads-dialog-p": "22px",
   "--ads-dialog-create-w": "324px",
@@ -99,10 +101,18 @@ export const TIMELINE_BASE_PIXELS_PER_SECOND = 0.6;
 export const TIMELINE_WAVEFORM_SAMPLES_PER_SECOND = 3;
 export const TIMELINE_WAVEFORM_BAR_WIDTH_PX = 2.3898;
 export const TIMELINE_WAVEFORM_BAR_GAP_PX = 5.6102;
+export const TIMELINE_WAVEFORM_HEIGHT_SCALE = 2;
 export const TIMELINE_MIN_TRACK_WIDTH_PX = 640;
 export const TIMELINE_SCROLLBAR_ACTIVE_RATIO = 335 / 1168;
 export const TIMELINE_TRACK_CONTENT_INSET_PX = 5;
 export const TIMELINE_DROP_SNAP_THRESHOLD_PX = 6;
+export const TIMELINE_MARKER_DRAG_THRESHOLD_PX = 8;
+export const TIMELINE_PLAYBACK_PREVIEW_THROTTLE_MS = 120;
+export const TIMELINE_RULER_MINOR_TICKS_AT_FULL_ZOOM = 16;
+export const TIMELINE_RULER_MIN_MINOR_TICK_SPACING_PX = 14;
+export const TIMELINE_AUTOSCROLL_TRIGGER_RATIO = 0.05;
+export const TIMELINE_AUTOSCROLL_MIN_STEP_PX = 1;
+export const TIMELINE_AUTOSCROLL_MAX_STEP_PX = 4;
 
 export const TIMELINE_MARKER_WIDTH_PX: Record<MarkerType, number> = {
   Auto: 42,

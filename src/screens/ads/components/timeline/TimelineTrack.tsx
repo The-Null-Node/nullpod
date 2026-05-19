@@ -1,7 +1,8 @@
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { TIMELINE_MIN_MARKER_WIDTH_PX, TIMELINE_SEQUENCE_GAP_PX, TIMELINE_TRACK_CONTENT_INSET_PX } from "@/screens/ads/constants";
 import type {
   TimelineAdMap,
+  TimelineDragViewportPreview,
   TimelineMarkerPreview,
   TimelinePreviewAnchor,
   TimelineRenderMarker,
@@ -10,26 +11,49 @@ import { TimelineABMarker } from "./TimelineABMarker";
 import { TimelineAutoMarker } from "./TimelineAutoMarker";
 import { TimelinePinkSpan } from "./TimelinePinkSpan";
 import { TimelinePlayhead } from "./TimelinePlayhead";
+import type { TimelineRulerDecoration } from "./TimelineRuler";
 import { TimelineStaticMarker } from "./TimelineStaticMarker";
+import type { TransientStore } from "./createTransientStore";
+import { createTransientStore } from "./createTransientStore";
 
 type TimelineTrackProps = {
   timelineRef: RefObject<HTMLDivElement | null>;
   widthPx: number;
   durationMs: number;
+  waveformDurationMs: number;
   pixelsPerSecond: number;
   playheadPct: number;
   markers: TimelineRenderMarker[];
   samples: number[];
+  mapCompositionMsToSourceMs: (compositionTimeMs: number) => number;
   adById: TimelineAdMap;
   setPlayhead: (playhead: number) => void;
+  dragViewportPreviewStore: TransientStore<TimelineDragViewportPreview | null>;
+  rulerDecorationPreviewStore: TransientStore<TimelineRulerDecoration | null>;
   onSelectMarker: (id: string) => void;
   clampPreviewPosition: (id: string, desiredPosition: number) => number;
-  getPreviewAnchor: (id: string, rawStartPct: number) => TimelinePreviewAnchor | null;
+  getPreviewAnchor: (
+    id: string,
+    rawStartPct: number,
+    direction: "left" | "right" | null,
+  ) => TimelinePreviewAnchor | null;
   onMarkerCommit: (
     id: string,
     rawStartPct: number,
     anchorTrail: TimelinePreviewAnchor[],
   ) => void;
+  onMarkerPreviewChange: (preview: TimelineMarkerPreview | null) => void;
+  getScrollLeft: () => number;
+  onMarkerInteractionStart: (markerId: string) => void;
+  onMarkerInteractionEnd: (markerId: string) => void;
+  onSeekPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onSeekPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void;
+  onSeekPointerUp: () => void;
+  onSeekPointerCancel: () => void;
+  onSeekPointerCaptureLost: () => void;
+  onPlayheadDragStart: (targetPx: number) => void;
+  onPlayheadDragMove: (targetPx: number) => void;
+  onPlayheadDragEnd: () => void;
 };
 
 type PinkSpan = {
@@ -89,7 +113,7 @@ function sliceSamplesForSpan(
   durationMs: number,
   targetBarCount: number,
 ) {
-  if (!samples.length) return [0.35, 0.48, 0.28, 0.6, 0.4, 0.52];
+  if (!samples.length) return [];
   const start = Math.floor((startMs / durationMs) * samples.length);
   const end = Math.max(start + 1, Math.ceil((endMs / durationMs) * samples.length));
   const intervalSamples = samples.slice(start, end);
@@ -109,16 +133,32 @@ export function TimelineTrack({
   timelineRef,
   widthPx,
   durationMs,
+  waveformDurationMs,
   pixelsPerSecond,
   playheadPct,
   markers,
   samples,
+  mapCompositionMsToSourceMs,
   adById,
   setPlayhead,
+  dragViewportPreviewStore,
+  rulerDecorationPreviewStore,
   onSelectMarker,
   clampPreviewPosition,
   getPreviewAnchor,
   onMarkerCommit,
+  onMarkerPreviewChange,
+  getScrollLeft,
+  onMarkerInteractionStart,
+  onMarkerInteractionEnd,
+  onSeekPointerDown,
+  onSeekPointerMove,
+  onSeekPointerUp,
+  onSeekPointerCancel,
+  onSeekPointerCaptureLost,
+  onPlayheadDragStart,
+  onPlayheadDragMove,
+  onPlayheadDragEnd,
 }: TimelineTrackProps) {
   const shellWidthPx = widthPx + TIMELINE_TRACK_CONTENT_INSET_PX * 2;
   const playheadPx = TIMELINE_TRACK_CONTENT_INSET_PX + (playheadPct / 100) * widthPx;
@@ -128,12 +168,47 @@ export function TimelineTrack({
     widthPx: getMarkerWidthPx(marker, pixelsPerSecond),
     endPx: (marker.startPct / 100) * widthPx + getMarkerWidthPx(marker, pixelsPerSecond),
   }));
-  const [dragPreview, setDragPreview] = useState<TimelineMarkerPreview | null>(null);
+  const [dragPreviewStore] = useState(() =>
+    createTransientStore<TimelineMarkerPreview | null>(null),
+  );
+  const dragPreview = useSyncExternalStore(
+    dragPreviewStore.subscribe,
+    dragPreviewStore.getSnapshot,
+    dragPreviewStore.getSnapshot,
+  );
+  const decorationPreview = useMemo<TimelineRulerDecoration | null>(() => {
+    if (!dragPreview) return null;
+
+    const marker = markers.find((candidate) => candidate.id === dragPreview.markerId);
+    if (!marker) return null;
+    const centerPx =
+      TIMELINE_TRACK_CONTENT_INSET_PX +
+      dragPreview.rawStartPx +
+      dragPreview.widthPx / 2;
+
+    if (marker.kind === "auto") {
+      return { markerId: marker.id, kind: "auto", centerPx };
+    }
+
+    if (marker.kind === "a_b") {
+      return { markerId: marker.id, kind: "a_b", centerPx };
+    }
+
+    return null;
+  }, [dragPreview, markers]);
+  const dragViewportPreview = useMemo<TimelineDragViewportPreview | null>(() => {
+    if (!dragPreview) return null;
+
+    return {
+      markerId: dragPreview.markerId,
+      targetPx: dragPreview.autoscrollTargetPx,
+    };
+  }, [dragPreview]);
   const slotLayouts = markerLayouts.map((layout) => {
     if (!dragPreview || dragPreview.markerId !== layout.marker.id) return layout;
 
     const slotBoundaryPx =
-      dragPreview.anchorTrail[0]?.blockBoundaryPx ?? dragPreview.rawStartPx;
+      dragPreview.anchorTrail.at(-1)?.commitStartPx ?? dragPreview.rawStartPx;
 
     return {
       ...layout,
@@ -151,10 +226,21 @@ export function TimelineTrack({
 
   const updatePlayheadFromClientX = (clientX: number) => {
     const rect = timelineRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect) return null;
     const next = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
     setPlayhead(next);
+    return TIMELINE_TRACK_CONTENT_INSET_PX + (next / 100) * widthPx;
   };
+
+  useEffect(() => {
+    rulerDecorationPreviewStore.set(decorationPreview);
+    return () => rulerDecorationPreviewStore.set(null);
+  }, [decorationPreview, rulerDecorationPreviewStore]);
+
+  useEffect(() => {
+    dragViewportPreviewStore.set(dragViewportPreview);
+    return () => dragViewportPreviewStore.set(null);
+  }, [dragViewportPreview, dragViewportPreviewStore]);
 
   return (
     <div
@@ -163,6 +249,11 @@ export function TimelineTrack({
     >
       <div
         className="absolute inset-x-0 bottom-0 h-[var(--ads-track-frame-h)] rounded-[8px] border-2 border-timeline-outline bg-zinc-900"
+        onPointerDown={onSeekPointerDown}
+        onPointerMove={onSeekPointerMove}
+        onPointerUp={onSeekPointerUp}
+        onPointerCancel={onSeekPointerCancel}
+        onLostPointerCapture={onSeekPointerCaptureLost}
       >
         <div
           ref={timelineRef}
@@ -176,9 +267,9 @@ export function TimelineTrack({
               terminal={index === spans.length - 1}
               samples={sliceSamplesForSpan(
                 samples,
-                span.startMs,
-                span.endMs,
-                durationMs,
+                mapCompositionMsToSourceMs(span.startMs),
+                mapCompositionMsToSourceMs(span.endMs),
+                waveformDurationMs,
                 Math.max(1, Math.floor(span.widthPx / 2)),
               )}
             />
@@ -193,9 +284,15 @@ export function TimelineTrack({
               timeMs: marker.timeMs,
               isSelected: marker.isSelected,
               timelineRef,
+              getScrollLeft,
               onCommit: onMarkerCommit,
-              onPreviewChange: setDragPreview,
+              onPreviewChange: (preview: TimelineMarkerPreview | null) => {
+                dragPreviewStore.set(preview);
+                onMarkerPreviewChange(preview);
+              },
               onSelect: onSelectMarker,
+              onInteractionStart: onMarkerInteractionStart,
+              onInteractionEnd: onMarkerInteractionEnd,
               clampPreviewPosition,
               getPreviewAnchor,
             };
@@ -218,20 +315,29 @@ export function TimelineTrack({
         onPointerDown={(event) => {
           (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
           draggingPlayheadRef.current = true;
-          updatePlayheadFromClientX(event.clientX);
+          const targetPx = updatePlayheadFromClientX(event.clientX);
+          if (targetPx !== null) {
+            onPlayheadDragStart(targetPx);
+          }
         }}
         onPointerMove={(event) => {
           if (!draggingPlayheadRef.current) return;
-          updatePlayheadFromClientX(event.clientX);
+          const targetPx = updatePlayheadFromClientX(event.clientX);
+          if (targetPx !== null) {
+            onPlayheadDragMove(targetPx);
+          }
         }}
         onPointerUp={() => {
           draggingPlayheadRef.current = false;
+          onPlayheadDragEnd();
         }}
         onPointerCancel={() => {
           draggingPlayheadRef.current = false;
+          onPlayheadDragEnd();
         }}
         onLostPointerCapture={() => {
           draggingPlayheadRef.current = false;
+          onPlayheadDragEnd();
         }}
       />
     </div>
