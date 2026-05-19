@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { EpisodeLibraryItem } from "@/types/domain";
 
@@ -48,10 +49,13 @@ export function EpisodeLauncherCard({
       className="group flex min-h-[var(--ads-launcher-card-h)] flex-col overflow-hidden rounded-[28px] border border-border bg-panel shadow-soft transition-transform duration-150 hover:-translate-y-0.5 hover:border-foreground/20"
     >
       <div className="relative h-[var(--ads-launcher-hero-h)] overflow-hidden border-b border-border bg-video-frame">
-        <img
+        <Image
           src={heroImage}
           alt={episode.title}
-          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.01]"
+          fill
+          sizes="(min-width: 1280px) 560px, 100vw"
+          className="object-cover transition-transform duration-200 group-hover:scale-[1.01]"
+          unoptimized
         />
         <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
         <div className="absolute left-6 top-6 inline-flex rounded-full border border-white/25 bg-black/25 px-3 py-1 text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.16em] text-white/90 backdrop-blur-sm">
@@ -83,7 +87,8 @@ export function EpisodeLauncherCard({
             </span>
           </div>
           <p className="max-w-[44rem] text-[length:var(--ads-body-size)] font-semibold leading-[calc(var(--ads-body-leading)+2px)] text-muted-foreground">
-            Launch the full workspace for marker placement, timeline edits, waveform review, and in-editor ad library selection.
+            Launch the full workspace for marker placement, timeline edits,
+            waveform review, and in-editor ad library selection.
           </p>
         </div>
 

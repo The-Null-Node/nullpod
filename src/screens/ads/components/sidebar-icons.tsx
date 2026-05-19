@@ -88,3 +88,13 @@ export function SidebarSupportIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function SidebarFeedbackIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
+      <path d="M6.74996 16.3333C6.74996 15.8913 6.92556 15.4674 7.23811 15.1548C7.55067 14.8423 7.9746 14.6667 8.41663 14.6667H9.24996C9.69199 14.6667 10.1159 14.8423 10.4285 15.1548C10.741 15.4674 10.9166 15.8913 10.9166 16.3333" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4.66663 7.99998C4.66663 6.89492 5.10561 5.8351 5.88701 5.0537C6.66842 4.2723 7.72823 3.83331 8.83329 3.83331C9.93836 3.83331 10.9982 4.2723 11.7796 5.0537C12.561 5.8351 13 6.89492 13 7.99998C13 9.44442 12.3815 10.4318 11.6691 11.1644C11.0527 11.7981 10.5 12.2593 10.5 13H7.16663C7.16663 12.2593 6.61387 11.7981 5.99755 11.1644C5.28512 10.4318 4.66663 9.44442 4.66663 7.99998Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7.66663 1.33331H9.99996" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

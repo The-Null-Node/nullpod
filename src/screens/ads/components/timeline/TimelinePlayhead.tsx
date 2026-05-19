@@ -34,8 +34,8 @@ export function TimelinePlayhead({
       onPointerCancel={onPointerCancel}
       onLostPointerCapture={onLostPointerCapture}
     >
-      <div className="absolute left-1/2 top-[var(--ads-playhead-line-offset)] h-[calc(100%-var(--ads-playhead-line-offset))] w-[var(--ads-playhead-line-width)] -translate-x-1/2 bg-red-500" />
-      <div className="absolute left-0 top-0 flex h-[var(--ads-playhead-handle-size)] w-[var(--ads-playhead-handle-size)] items-center justify-center rounded-[6px] border border-red-500 bg-red-500 p-[var(--ads-playhead-handle-padding)] text-white">
+      <div className="absolute left-1/2 top-[var(--ads-playhead-line-offset)] h-[calc(100%-var(--ads-playhead-line-offset))] w-[var(--ads-playhead-line-width)] -translate-x-1/2 bg-[#EF4444]" />
+      <div className="absolute left-0 top-0 flex h-[var(--ads-playhead-handle-size)] w-[var(--ads-playhead-handle-size)] items-center justify-center rounded-[6px] border border-[#EF4444] bg-[#EF4444] p-[var(--ads-playhead-handle-padding)] text-white">
         <PlayheadGripIcon className="h-4 w-4" />
       </div>
     </div>

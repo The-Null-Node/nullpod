@@ -231,4 +231,18 @@ export const api = {
     request<ExportJob>(`/api/export-jobs/${jobId}`),
   runExportJob: (jobId: string) =>
     request<ExportJob>(`/api/export-jobs/${jobId}`, { method: "POST" }),
+  logUploadDiagnostics: (payload: {
+    status: number;
+    statusText: string;
+    responseText: string;
+    fileName: string;
+    fileSize: number;
+    fileType: string;
+    uploadUrl: string;
+    target: string;
+  }) =>
+    request<{ ok: boolean }>("/api/upload-diagnostics", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

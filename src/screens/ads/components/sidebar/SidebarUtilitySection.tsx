@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Lightbulb } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import {
   SidebarDemoModeIcon,
+  SidebarFeedbackIcon,
   SidebarInviteTeamIcon,
   SidebarSupportIcon,
 } from "../sidebar-icons";
@@ -32,7 +32,7 @@ export function SidebarUtilitySection() {
       </div>
 
       <div className="flex items-center gap-3">
-        <Lightbulb className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)] shrink-0" />
+        <SidebarFeedbackIcon className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)] shrink-0" />
         <span className="truncate">Give feedback</span>
       </div>
 

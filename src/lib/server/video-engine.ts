@@ -12,7 +12,10 @@ import type {
   VideoAsset,
 } from "@/types/domain";
 import { getExportDirectory } from "@/lib/server/env";
-import { buildPlaybackPlanForMarkers, getResolvedAdForMarker } from "@/lib/playback-plan";
+import {
+  buildPlaybackPlanForMarkers,
+  getResolvedAdForMarker,
+} from "@/lib/playback-plan";
 import type { DataStore } from "./data-store";
 import type { VideoProvider } from "./video-provider";
 
@@ -39,7 +42,11 @@ const execCommand = async (command: string, args: string[]) => {
 };
 
 const getRenderableSourceUrl = (asset: VideoAsset | AdAsset) =>
-  asset.downloadUrl ?? asset.sourceUrl ?? asset.streamUrl ?? asset.playbackHlsUrl ?? null;
+  asset.downloadUrl ??
+  asset.sourceUrl ??
+  asset.streamUrl ??
+  asset.playbackHlsUrl ??
+  null;
 
 export class LocalVideoEngine implements VideoEngine {
   constructor(
@@ -60,17 +67,19 @@ export class LocalVideoEngine implements VideoEngine {
       throw new Error(`Main video asset ${episode.mainVideoAssetId} not found`);
     }
 
-    const [adAssets, markers, latestSnapshot, waveform, session] = await Promise.all([
-      this.dataStore.getAdAssets(),
-      this.dataStore.getAdMarkers(episodeId),
-      this.dataStore.getLatestSnapshot(episodeId),
-      this.dataStore.getWaveform(mainVideoAsset.id),
-      this.dataStore.getEditorSession(episodeId, userId),
-    ]);
+    const [adAssets, markers, latestSnapshot, waveform, session] =
+      await Promise.all([
+        this.dataStore.getAdAssets(),
+        this.dataStore.getAdMarkers(episodeId),
+        this.dataStore.getLatestSnapshot(episodeId),
+        this.dataStore.getWaveform(mainVideoAsset.id),
+        this.dataStore.getEditorSession(episodeId, userId),
+      ]);
     const markerState: TimelineSnapshotState = {
       markers,
       preferredAdSelections: session?.draftState.preferredAdSelections,
     };
+
     const playbackPlan: PlaybackPlan = buildPlaybackPlanForMarkers(
       mainVideoAsset,
       markers,
@@ -140,7 +149,9 @@ export class LocalVideoEngine implements VideoEngine {
       throw new Error(`Episode ${job.episodeId} not found`);
     }
 
-    const mainAsset = await this.dataStore.getVideoAssetById(episode.mainVideoAssetId);
+    const mainAsset = await this.dataStore.getVideoAssetById(
+      episode.mainVideoAssetId,
+    );
     if (!mainAsset) {
       throw new Error(`Main asset ${episode.mainVideoAssetId} not found`);
     }
@@ -160,12 +171,16 @@ export class LocalVideoEngine implements VideoEngine {
     try {
       const mainSource = getRenderableSourceUrl(mainAsset);
       if (!mainSource) {
-        throw new Error(`Main asset ${mainAsset.id} does not have a renderable source URL`);
+        throw new Error(
+          `Main asset ${mainAsset.id} does not have a renderable source URL`,
+        );
       }
 
       const segments: string[] = [];
       let cursorMs = 0;
-      const sortedMarkers = snapshot.state.markers.slice().sort((a, b) => a.timeMs - b.timeMs);
+      const sortedMarkers = snapshot.state.markers
+        .slice()
+        .sort((a, b) => a.timeMs - b.timeMs);
 
       for (const [index, marker] of sortedMarkers.entries()) {
         const markerTimeMs = Math.max(cursorMs, marker.timeMs);
@@ -246,7 +261,9 @@ export class LocalVideoEngine implements VideoEngine {
       const concatFilePath = path.join(workDir, "concat.txt");
       await fs.writeFile(
         concatFilePath,
-        segments.map((segment) => `file '${segment.replace(/'/g, "'\\''")}'`).join("\n"),
+        segments
+          .map((segment) => `file '${segment.replace(/'/g, "'\\''")}'`)
+          .join("\n"),
         "utf8",
       );
 
@@ -336,7 +353,10 @@ export class LocalVideoEngine implements VideoEngine {
         id: job.id,
         status: "failed",
         error: error instanceof Error ? error.message : "Unknown export error",
-        log: error instanceof Error ? error.stack ?? error.message : "Unknown export error",
+        log:
+          error instanceof Error
+            ? (error.stack ?? error.message)
+            : "Unknown export error",
         finishedAt: new Date().toISOString(),
       });
 

@@ -12,6 +12,7 @@ import {
   getPlaybackSegmentAtTime,
   getPlaybackSegmentLocalTimeMs,
   getPlaybackSegmentSourceTimeMs,
+  resolveMarkerCompositionStartsToSourceTimes,
   getSourceTimeFromCompositionTime,
 } from "@/lib/playback-plan";
 import { usePlaybackStore } from "@/stores/use-playback-store";
@@ -180,7 +181,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
     );
 
     const compositionTimeMs =
-      (markerPreview.rawStartPct / 100) * Math.max(basePlaybackPlan.composedDurationMs, 1);
+      (markerPreview.resolvedStartPct / 100) *
+      Math.max(basePlaybackPlan.composedDurationMs, 1);
     const previewSourceTimeMs = Math.floor(
       getSourceTimeFromCompositionTime(previewLookupPlan, compositionTimeMs),
     );
@@ -207,29 +209,23 @@ export default function Index({ episodeId }: { episodeId: string }) {
     selectedVideo,
   ]);
 
-  const previewMarkerRows = useMemo(
-    () =>
-      !previewMarkerSourceTimeById
-        ? markerRows
-        : markerRows.map((marker) =>
-            previewMarkerSourceTimeById[marker.id] === undefined
-              ? marker
-              : {
-                  ...marker,
-                  timeMs: previewMarkerSourceTimeById[marker.id],
-                },
-          ),
-    [markerRows, previewMarkerSourceTimeById],
-  );
-
-  const effectivePlaybackPlan = useMemo<PlaybackPlan | null>(() => {
+  const previewPlaybackPlan = useMemo<PlaybackPlan | null>(() => {
     if (!selectedVideo) {
-      return basePlaybackPlan;
+      return null;
     }
 
     if (!markerPreview) {
-      return basePlaybackPlan;
+      return null;
     }
+
+    const previewMarkerRows = markerRows.map((marker) =>
+      previewMarkerSourceTimeById?.[marker.id] === undefined
+        ? marker
+        : {
+            ...marker,
+            timeMs: previewMarkerSourceTimeById[marker.id],
+          },
+    );
 
     return buildPlaybackPlanForMarkers(
       selectedVideo,
@@ -237,7 +233,16 @@ export default function Index({ episodeId }: { episodeId: string }) {
       adRows,
       preferredAdSelections,
     );
-  }, [adRows, basePlaybackPlan, markerPreview, preferredAdSelections, previewMarkerRows, selectedVideo]);
+  }, [
+    adRows,
+    markerPreview,
+    markerRows,
+    preferredAdSelections,
+    previewMarkerSourceTimeById,
+    selectedVideo,
+  ]);
+
+  const effectivePlaybackPlan = basePlaybackPlan;
 
   const markerCompositionStartById = useMemo(
     () =>
@@ -276,33 +281,31 @@ export default function Index({ episodeId }: { episodeId: string }) {
   );
 
   useEffect(() => {
-    if (!markerPreview || !effectivePlaybackPlan) {
+    if (!markerPreview || !previewPlaybackPlan) {
       return;
     }
 
     const previewActiveSegment = getPlaybackSegmentAtTime(
-      effectivePlaybackPlan,
+      previewPlaybackPlan,
       currentTimeMs,
     );
     const baseActiveSegment = basePlaybackPlan
       ? getPlaybackSegmentAtTime(basePlaybackPlan, currentTimeMs)
       : null;
-    const previewMarker = previewMarkerRows.find(
-      (marker) => marker.id === markerPreview.markerId,
-    );
 
     console.log("[playback-plan] preview-active", {
       episodeId: selectedEpisodeId,
       markerId: markerPreview.markerId,
       rawStartPct: markerPreview.rawStartPct,
-      composedDurationMs: effectivePlaybackPlan.composedDurationMs,
-      previewMarkerSourceTimeMs: previewMarker?.timeMs ?? null,
+      composedDurationMs: previewPlaybackPlan.composedDurationMs,
+      previewMarkerSourceTimeMs:
+        previewMarkerSourceTimeById?.[markerPreview.markerId] ?? null,
       previewMarkerBaseCompositionMs:
         baseMarkerCompositionStartById[markerPreview.markerId] ?? null,
       previewMarkerEffectiveCompositionMs:
         markerCompositionStartById[markerPreview.markerId] ?? null,
       basePlanComposedDurationMs: basePlaybackPlan?.composedDurationMs ?? null,
-      previewPlanComposedDurationMs: effectivePlaybackPlan.composedDurationMs,
+      previewPlanComposedDurationMs: previewPlaybackPlan.composedDurationMs,
       baseActiveSegment: baseActiveSegment
         ? {
             id: baseActiveSegment.id,
@@ -326,10 +329,10 @@ export default function Index({ episodeId }: { episodeId: string }) {
     baseMarkerCompositionStartById,
     basePlaybackPlan,
     currentTimeMs,
-    effectivePlaybackPlan,
     markerCompositionStartById,
     markerPreview,
-    previewMarkerRows,
+    previewMarkerSourceTimeById,
+    previewPlaybackPlan,
     selectedEpisodeId,
   ]);
 
@@ -829,12 +832,26 @@ export default function Index({ episodeId }: { episodeId: string }) {
 
   const updateMarkersMutation = useMutation({
     mutationFn: (updates: Array<{ id: string; startPct: number }>) => {
-      const payload = updates.map((update) => {
-        const compositionTimeMs = (update.startPct / 100) * durationMsForTimeline;
-        return {
-          id: update.id,
-          timeMs: Math.floor(mapCompositionMsToSourceMs(compositionTimeMs)),
-        };
+      if (!selectedVideo || !basePlaybackPlan) {
+        throw new Error("Playback plan is not ready for marker updates.");
+      }
+
+      const compositionUpdates = updates.map((update) => ({
+        id: update.id,
+        compositionStartMs: (update.startPct / 100) * durationMsForTimeline,
+      }));
+      const payload = resolveMarkerCompositionStartsToSourceTimes({
+        mainAsset: selectedVideo,
+        markers: markerRows,
+        adAssets: adRows,
+        playbackPlan: basePlaybackPlan,
+        preferredAdSelections,
+        updates: compositionUpdates,
+      });
+      console.log("[playback-plan] marker-batch-commit", {
+        durationMsForTimeline,
+        compositionUpdates,
+        payload,
       });
 
       queryClient.setQueryData<AdsEditorView | undefined>(
@@ -1076,6 +1093,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
           statusLabel={playerStatusLabel}
           poster={activePoster}
           isPlaying={isPlaying}
+          currentTimeMs={currentTimeMs}
           durationMs={durationMsForTimeline}
           mediaSourceTimeMs={activeSourceTimeMs}
           seekToken={seekToken}
@@ -1115,6 +1133,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
         selectedCount={selectedAbAdIds.length}
         selectedStaticAdId={selectedStaticAdId}
         selectedAbAdIds={selectedAbAdIds}
+        editingMarkerId={editingMarkerId}
         onClose={resetMarkerFlow}
         pendingMarkerKind={pendingMarkerKind}
         onConfirmCreateMarkerKind={(kind) => {

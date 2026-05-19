@@ -17,7 +17,6 @@ import type {
   TimelineAdMap,
   TimelineDragViewportPreview,
   TimelineMarkerPreview,
-  TimelinePreviewAnchor,
   TimelineRenderMarker,
 } from "../types";
 import {
@@ -31,6 +30,12 @@ import { TimelineTrack } from "./timeline/TimelineTrack";
 import { createTransientStore } from "./timeline/createTransientStore";
 
 const clampPct = (value: number) => Math.max(0, Math.min(100, value));
+const TIMELINE_DRAFT_POSITION_EPSILON = 0.01;
+
+const cloneRenderMarker = (marker: TimelineRenderMarker): TimelineRenderMarker =>
+  marker.kind === "a_b"
+    ? { ...marker, abAdIds: [...marker.abAdIds] }
+    : { ...marker };
 
 function getMarkerWidthPx(
   marker: TimelineRenderMarker,
@@ -72,11 +77,20 @@ function findPreviewAnchor(
   markers: TimelineRenderMarker[],
   activeId: string,
   rawStartPct: number,
+  direction: "left" | "right" | null,
   pixelsPerSecond: number,
   trackWidthPx: number,
 ) {
   const active = markers.find((marker) => marker.id === activeId);
-  if (!active) return null;
+  if (!active || !direction) {
+    console.log("[timeline-snap] skipped", {
+      activeId,
+      rawStartPct,
+      direction,
+      reason: !active ? "missing-active-marker" : "missing-direction",
+    });
+    return null;
+  }
 
   const activeWidthPx = getMarkerWidthPx(active, pixelsPerSecond);
   const otherLayouts = markers
@@ -100,27 +114,68 @@ function findPreviewAnchor(
   const rawEndPx = rawStartPx + activeWidthPx;
   const rawCenterPx = rawStartPx + activeWidthPx / 2;
 
-  const candidate = otherLayouts
-    .filter(
-      (layout) =>
-        rawStartPx < layout.endPx + TIMELINE_DROP_SNAP_THRESHOLD_PX &&
-        rawEndPx > layout.startPx - TIMELINE_DROP_SNAP_THRESHOLD_PX,
-    )
-    .sort((a, b) => {
-      const aDistance = Math.abs(rawCenterPx - (a.startPx + a.widthPx / 2));
-      const bDistance = Math.abs(rawCenterPx - (b.startPx + b.widthPx / 2));
-      return aDistance - bDistance;
-    })[0];
+  const overlappingLayouts = otherLayouts.filter(
+    (layout) =>
+      rawStartPx < layout.endPx + TIMELINE_DROP_SNAP_THRESHOLD_PX &&
+      rawEndPx > layout.startPx - TIMELINE_DROP_SNAP_THRESHOLD_PX,
+  );
+
+  const candidate =
+    direction === "right"
+      ? overlappingLayouts
+          .filter(
+            (layout) =>
+              rawCenterPx >=
+              layout.startPx + layout.widthPx / 2 + TIMELINE_DROP_SNAP_THRESHOLD_PX,
+          )
+          .sort(
+            (a, b) =>
+              b.startPx + b.widthPx / 2 - (a.startPx + a.widthPx / 2),
+          )[0]
+      : overlappingLayouts
+          .filter(
+            (layout) =>
+              rawCenterPx <=
+              layout.startPx + layout.widthPx / 2 - TIMELINE_DROP_SNAP_THRESHOLD_PX,
+          )
+          .sort(
+            (a, b) =>
+              a.startPx + a.widthPx / 2 - (b.startPx + b.widthPx / 2),
+          )[0];
+
+  console.log("[timeline-snap] evaluate", {
+    activeId,
+    direction,
+    rawStartPct,
+    rawStartPx,
+    rawEndPx,
+    rawCenterPx,
+    activeWidthPx,
+    thresholdPx: TIMELINE_DROP_SNAP_THRESHOLD_PX,
+    overlappingLayouts: overlappingLayouts.map((layout) => ({
+      id: layout.id,
+      startPx: layout.startPx,
+      endPx: layout.endPx,
+      centerPx: layout.startPx + layout.widthPx / 2,
+    })),
+    candidate: candidate
+      ? {
+          id: candidate.id,
+          startPx: candidate.startPx,
+          endPx: candidate.endPx,
+          centerPx: candidate.startPx + candidate.widthPx / 2,
+        }
+      : null,
+  });
 
   if (!candidate) return null;
 
-  const candidateCenterPx = candidate.startPx + candidate.widthPx / 2;
-  if (rawCenterPx < candidateCenterPx) {
+  if (direction === "left") {
     const commitStartPx = Math.max(
       0,
       candidate.startPx - TIMELINE_SEQUENCE_GAP_PX - activeWidthPx,
     );
-    return {
+    const anchor = {
       markerId: candidate.id,
       side: "before" as const,
       blockBoundaryPx: candidate.startPx,
@@ -128,13 +183,19 @@ function findPreviewAnchor(
       commitStartPx,
       commitStartPct: clampPct((commitStartPx / trackWidthPx) * 100),
     };
+    console.log("[timeline-snap] accept", {
+      activeId,
+      direction,
+      anchor,
+    });
+    return anchor;
   }
 
   const commitStartPx = Math.min(
     Math.max(0, trackWidthPx - activeWidthPx),
     candidate.endPx + TIMELINE_SEQUENCE_GAP_PX,
   );
-  return {
+  const anchor = {
     markerId: candidate.id,
     side: "after" as const,
     blockBoundaryPx: candidate.endPx,
@@ -142,22 +203,26 @@ function findPreviewAnchor(
     commitStartPx,
     commitStartPct: clampPct((commitStartPx / trackWidthPx) * 100),
   };
+  console.log("[timeline-snap] accept", {
+    activeId,
+    direction,
+    anchor,
+  });
+  return anchor;
 }
 
 function resolveDroppedMarkerStarts(
   markers: TimelineRenderMarker[],
-  activeId: string,
-  droppedStartPct: number,
+  preview: TimelineMarkerPreview,
   pixelsPerSecond: number,
   trackWidthPx: number,
-  anchorTrail: TimelinePreviewAnchor[],
 ) {
-  const active = markers.find((marker) => marker.id === activeId);
+  const active = markers.find((marker) => marker.id === preview.markerId);
   if (!active) return [] as ResolvedMarkerStart[];
 
   const activeWidthPx = getMarkerWidthPx(active, pixelsPerSecond);
   const others = markers
-    .filter((marker) => marker.id !== activeId)
+    .filter((marker) => marker.id !== preview.markerId)
     .sort((a, b) => a.startPct - b.startPct);
 
   const otherLayouts = others.map((marker) => {
@@ -171,13 +236,10 @@ function resolveDroppedMarkerStarts(
     };
   });
 
-  const boundedStartPx = Math.min(
-    Math.max((droppedStartPct / 100) * trackWidthPx, 0),
+  const finalStartPx = Math.min(
+    Math.max(preview.resolvedStartPx, 0),
     Math.max(0, trackWidthPx - activeWidthPx),
   );
-  const resolvedAnchor = anchorTrail.at(-1) ?? null;
-
-  const finalStartPx = resolvedAnchor?.commitStartPx ?? boundedStartPx;
 
   const cascaded = [
     ...otherLayouts,
@@ -258,10 +320,15 @@ export function TimelinePanel({
   const hasAlignedViewportRef = useRef(false);
   const lastAlignmentTokenRef = useRef<number | null>(null);
   const playheadAutoScrollTargetRef = useRef<number | null>(null);
-  const dragAutoScrollTargetRef = useRef<number | null>(null);
+  const dragAutoScrollViewportPxRef = useRef<number | null>(null);
   const autoScrollRafRef = useRef<number | null>(null);
   const [draftPositions, setDraftPositions] = useState<Record<string, number>>(
     {},
+  );
+  const [interactionMarkers, setInteractionMarkers] =
+    useState<TimelineRenderMarker[] | null>(null);
+  const [dragSessionStore] = useState(() =>
+    createTransientStore<TimelineMarkerPreview | null>(null),
   );
   const [dragViewportPreviewStore] = useState(() =>
     createTransientStore<TimelineDragViewportPreview | null>(null),
@@ -272,25 +339,62 @@ export function TimelinePanel({
   const [scrollLeft, setScrollLeft] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
 
+  const layoutMarkers = interactionMarkers ?? renderedMarkers;
   const visibleMarkers = useMemo(
     () =>
-      renderedMarkers
+      layoutMarkers
         .map((marker) => ({
           ...marker,
           startPct: draftPositions[marker.id] ?? marker.startPct,
         }))
         .sort((a, b) => a.startPct - b.startPct),
-    [draftPositions, renderedMarkers],
+    [draftPositions, layoutMarkers],
   );
 
   useEffect(() => {
     setDraftPositions((previous) => {
-      if (Object.keys(previous).length === 0) {
+      const draftMarkerIds = Object.keys(previous);
+      if (draftMarkerIds.length === 0) {
+        return previous;
+      }
+
+      if (isMarkerInteractingRef.current) {
+        console.log("[timeline-panel] preserve-draft-positions", {
+          reason: "marker-interaction-active",
+          draftMarkerIds,
+        });
+        return previous;
+      }
+
+      const renderedMarkerStartById = new Map(
+        renderedMarkers.map((marker) => [marker.id, marker.startPct]),
+      );
+      const liveMatchesDraft = draftMarkerIds.every((markerId) => {
+        const draftStartPct = previous[markerId];
+        const liveStartPct = renderedMarkerStartById.get(markerId);
+        return (
+          typeof liveStartPct === "number" &&
+          Math.abs(liveStartPct - draftStartPct) <=
+            TIMELINE_DRAFT_POSITION_EPSILON
+        );
+      });
+
+      if (!liveMatchesDraft) {
+        console.log("[timeline-panel] preserve-draft-positions", {
+          reason: "live-markers-not-yet-matched",
+          draftPositions: previous,
+          renderedMarkers: renderedMarkers
+            .filter((marker) => previous[marker.id] !== undefined)
+            .map((marker) => ({
+              id: marker.id,
+              startPct: marker.startPct,
+            })),
+        });
         return previous;
       }
 
       console.log("[timeline-panel] reset-draft-positions", {
-        draftMarkerIds: Object.keys(previous),
+        draftMarkerIds,
         renderedMarkerIds: renderedMarkers.map((marker) => marker.id),
       });
       return {};
@@ -377,11 +481,16 @@ export function TimelinePanel({
       trackWidthPx,
     );
 
-  const getPreviewAnchor = (id: string, rawStartPct: number) =>
+  const getPreviewAnchor = (
+    id: string,
+    rawStartPct: number,
+    direction: "left" | "right" | null,
+  ) =>
     findPreviewAnchor(
       visibleMarkers,
       id,
       rawStartPct,
+      direction,
       pixelsPerSecond,
       trackWidthPx,
     );
@@ -448,10 +557,14 @@ export function TimelinePanel({
   const stepAutoScroll = useCallback(
     function stepAutoScroll() {
       const viewport = viewportRef.current;
-      const targetPx =
-        dragAutoScrollTargetRef.current ?? playheadAutoScrollTargetRef.current;
+      const dragPointerViewportPx = dragAutoScrollViewportPxRef.current;
+      const playheadTargetPx = playheadAutoScrollTargetRef.current;
 
-      if (!viewport || viewportWidth <= 0 || targetPx === null) {
+      if (
+        !viewport ||
+        viewportWidth <= 0 ||
+        (dragPointerViewportPx === null && playheadTargetPx === null)
+      ) {
         stopAutoScroll();
         return;
       }
@@ -462,16 +575,56 @@ export function TimelinePanel({
       const maxScrollLeft = Math.max(0, shellWidthPx - viewportWidth);
       let nextLeft = leftEdge;
 
-      if (targetPx < leftEdge + threshold) {
-        const penetration = leftEdge + threshold - targetPx;
+      if (dragPointerViewportPx !== null) {
+        if (dragPointerViewportPx < threshold) {
+          const penetration = threshold - dragPointerViewportPx;
+          const intensity = Math.min(1, penetration / Math.max(1, threshold));
+          const step =
+            TIMELINE_AUTOSCROLL_MIN_STEP_PX +
+            intensity *
+              (TIMELINE_AUTOSCROLL_MAX_STEP_PX - TIMELINE_AUTOSCROLL_MIN_STEP_PX);
+          nextLeft = Math.max(0, leftEdge - step);
+          console.log("[timeline-autoscroll] drag-left", {
+            dragPointerViewportPx,
+            threshold,
+            penetration,
+            intensity,
+            leftEdge,
+            nextLeft,
+          });
+        } else if (dragPointerViewportPx > viewportWidth - threshold) {
+          const penetration = dragPointerViewportPx - (viewportWidth - threshold);
+          const intensity = Math.min(1, penetration / Math.max(1, threshold));
+          const step =
+            TIMELINE_AUTOSCROLL_MIN_STEP_PX +
+            intensity *
+              (TIMELINE_AUTOSCROLL_MAX_STEP_PX - TIMELINE_AUTOSCROLL_MIN_STEP_PX);
+          nextLeft = Math.min(maxScrollLeft, leftEdge + step);
+          console.log("[timeline-autoscroll] drag-right", {
+            dragPointerViewportPx,
+            threshold,
+            penetration,
+            intensity,
+            leftEdge,
+            nextLeft,
+          });
+        } else {
+          stopAutoScroll();
+          return;
+        }
+      } else if (playheadTargetPx === null) {
+        stopAutoScroll();
+        return;
+      } else if (playheadTargetPx < leftEdge + threshold) {
+        const penetration = leftEdge + threshold - playheadTargetPx;
         const intensity = Math.min(1, penetration / Math.max(1, threshold));
         const step =
           TIMELINE_AUTOSCROLL_MIN_STEP_PX +
           intensity *
             (TIMELINE_AUTOSCROLL_MAX_STEP_PX - TIMELINE_AUTOSCROLL_MIN_STEP_PX);
         nextLeft = Math.max(0, leftEdge - step);
-      } else if (targetPx > rightEdge - threshold) {
-        const penetration = targetPx - (rightEdge - threshold);
+      } else if (playheadTargetPx > rightEdge - threshold) {
+        const penetration = playheadTargetPx - (rightEdge - threshold);
         const intensity = Math.min(1, penetration / Math.max(1, threshold));
         const step =
           TIMELINE_AUTOSCROLL_MIN_STEP_PX +
@@ -535,22 +688,26 @@ export function TimelinePanel({
   const handlePlayheadDragEnd = useCallback(() => {
     isPlayheadDraggingRef.current = false;
     playheadAutoScrollTargetRef.current = null;
-    if (dragAutoScrollTargetRef.current === null) {
+    if (dragAutoScrollViewportPxRef.current === null) {
       stopAutoScroll();
     }
   }, [stopAutoScroll]);
 
   const handleMarkerInteractionStart = useCallback((markerId: string) => {
     isMarkerInteractingRef.current = true;
+    setInteractionMarkers((current) =>
+      current ?? visibleMarkers.map(cloneRenderMarker),
+    );
     console.log("[timeline-panel] marker-interaction-start", {
       markerId,
       scrollLeft,
       viewportWidth,
     });
-  }, [scrollLeft, viewportWidth]);
+  }, [scrollLeft, viewportWidth, visibleMarkers]);
 
   const handleMarkerInteractionEnd = useCallback((markerId: string) => {
     isMarkerInteractingRef.current = false;
+    setInteractionMarkers(null);
     console.log("[timeline-panel] marker-interaction-end", {
       markerId,
       scrollLeft,
@@ -566,7 +723,7 @@ export function TimelinePanel({
     if (
       isPlayheadDraggingRef.current ||
       isMarkerInteractingRef.current ||
-      dragAutoScrollTargetRef.current !== null
+      dragAutoScrollViewportPxRef.current !== null
     ) {
       return;
     }
@@ -607,7 +764,7 @@ export function TimelinePanel({
   useEffect(() => {
     return dragViewportPreviewStore.subscribe(() => {
       const preview = dragViewportPreviewStore.getSnapshot();
-      dragAutoScrollTargetRef.current = preview?.rawCenterPx ?? null;
+      dragAutoScrollViewportPxRef.current = preview?.pointerViewportPx ?? null;
       if (preview) {
         ensureAutoScroll();
         return;
@@ -660,6 +817,7 @@ export function TimelinePanel({
               mapCompositionMsToSourceMs={mapCompositionMsToSourceMs}
               adById={adById}
               setPlayhead={setPlayhead}
+              dragSessionStore={dragSessionStore}
               dragViewportPreviewStore={dragViewportPreviewStore}
               rulerDecorationPreviewStore={rulerDecorationPreviewStore}
               onSelectMarker={onSelectMarker}
@@ -677,22 +835,21 @@ export function TimelinePanel({
               onPlayheadDragStart={handlePlayheadDragStart}
               onPlayheadDragMove={handlePlayheadDragMove}
               onPlayheadDragEnd={handlePlayheadDragEnd}
-              onMarkerCommit={(id, rawStartPct, anchorTrail) => {
-                const resolvedStarts = resolveDroppedMarkerStarts(
-                  visibleMarkers,
-                  id,
-                  rawStartPct,
-                  pixelsPerSecond,
-                  trackWidthPx,
-                  anchorTrail,
-                );
-                console.log("[timeline-panel] marker-commit-resolved", {
-                  markerId: id,
-                  rawStartPct,
-                  anchorTrailLength: anchorTrail.length,
-                  resolvedStarts,
-                  renderedMarkers: visibleMarkers.map((marker) => ({
-                    id: marker.id,
+               onMarkerCommit={(preview) => {
+                 const resolvedStarts = resolveDroppedMarkerStarts(
+                   visibleMarkers,
+                   preview,
+                   pixelsPerSecond,
+                   trackWidthPx,
+                 );
+                 console.log("[timeline-panel] marker-commit-resolved", {
+                   markerId: preview.markerId,
+                   rawStartPct: preview.rawStartPct,
+                   resolvedStartPct: preview.resolvedStartPct,
+                   anchorTrailLength: preview.anchorTrail.length,
+                   resolvedStarts,
+                   renderedMarkers: visibleMarkers.map((marker) => ({
+                     id: marker.id,
                     startPct: marker.startPct,
                     widthPx: getMarkerWidthPx(marker, pixelsPerSecond),
                   })),

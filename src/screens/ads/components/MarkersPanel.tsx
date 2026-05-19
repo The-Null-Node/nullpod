@@ -18,7 +18,9 @@ function MarkerRow({
 }) {
   return (
     <div className="flex items-center gap-2 text-[length:var(--ads-body-size)] leading-[var(--ads-body-leading)]">
-      <span className="w-4 shrink-0 font-semibold text-muted-foreground">{index + 1}</span>
+      <span className="w-4 shrink-0 font-semibold text-muted-foreground">
+        {index + 1}
+      </span>
       <div
         className={cn(
           "flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden rounded-lg border px-3 py-2 shadow-soft",
@@ -84,7 +86,9 @@ export function MarkersPanel({
   return (
     <div className="flex min-h-[var(--ads-card-h)] flex-col rounded-2xl border border-border bg-panel p-[var(--ads-panel-p)] shadow-soft">
       <div className="mb-4 flex items-center justify-between gap-2 text-[length:var(--ads-body-size)] leading-[var(--ads-body-leading)]">
-        <h2 className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)]">Ad markers</h2>
+        <h2 className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)]">
+          Ad markers
+        </h2>
         <span className="shrink-0 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-muted-foreground">
           {markers.length} markers
         </span>

@@ -4,6 +4,14 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { api } from "@/lib/api";
 
 type UploadTarget = "asset-only" | "new-ad" | "existing-ad" | "new-episode";
@@ -302,11 +310,22 @@ export function UploadMediaModal() {
         Upload media
       </Button>
 
-      {isOpen && <div className="fixed inset-0 z-[80] bg-overlay/45" onClick={() => setIsOpen(false)} />}
-
-      {isOpen && (
-        <div className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center p-[var(--ads-overlay-pad)]">
-          <div className="pointer-events-auto w-full max-w-[560px] max-h-[var(--ads-dialog-max-h)] overflow-y-auto rounded-2xl border border-border bg-panel p-[var(--ads-dialog-p)] shadow-modal">
+      <Dialog
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (uploadMutation.isPending) return;
+          setIsOpen(open);
+          if (!open) {
+            resetForm();
+          }
+        }}
+      >
+        {isOpen && (
+          <DialogContent
+            hideCloseButton
+            overlayClassName="z-[80] bg-overlay/45"
+            className="z-[90] w-full max-w-[560px] max-h-[var(--ads-dialog-max-h)] gap-0 overflow-y-auto rounded-2xl border border-border bg-panel p-[var(--ads-dialog-p)] shadow-modal sm:rounded-2xl"
+          >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)] text-foreground">
@@ -340,16 +359,20 @@ export function UploadMediaModal() {
               </div>
               <div className="space-y-2">
                 <label className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Destination</label>
-                <select
-                  className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-foreground"
+                <Select
                   value={target}
-                  onChange={(event) => setTarget(event.target.value as UploadTarget)}
+                  onValueChange={(value) => setTarget(value as UploadTarget)}
                 >
-                  <option value="asset-only">Asset only</option>
-                  <option value="new-ad">New ad</option>
-                  <option value="existing-ad">Existing ad</option>
-                  <option value="new-episode">New episode</option>
-                </select>
+                  <SelectTrigger className="w-full rounded-2xl border-border bg-background px-4 py-3 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-foreground">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="asset-only">Asset only</SelectItem>
+                    <SelectItem value="new-ad">New ad</SelectItem>
+                    <SelectItem value="existing-ad">Existing ad</SelectItem>
+                    <SelectItem value="new-episode">New episode</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2 lg:col-span-2">
                 <label className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Notes</label>
@@ -373,18 +396,24 @@ export function UploadMediaModal() {
               {(target === "new-ad" || target === "new-episode") && (
                 <div className="space-y-2">
                   <label className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Podcast</label>
-                  <select
-                    className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-foreground"
-                    value={podcastId}
-                    onChange={(event) => setPodcastId(event.target.value)}
+                  <Select
+                    value={podcastId || undefined}
+                    onValueChange={(value) =>
+                      setPodcastId(value === "__none__" ? "" : value)
+                    }
                   >
-                    <option value="">Select podcast</option>
-                    {podcasts?.map((podcast) => (
-                      <option key={podcast.id} value={podcast.id}>
-                        {podcast.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="w-full rounded-2xl border-border bg-background px-4 py-3 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-foreground">
+                      <SelectValue placeholder="Select podcast" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">No podcast</SelectItem>
+                      {(podcasts ?? []).map((podcast) => (
+                        <SelectItem key={podcast.id} value={podcast.id}>
+                          {podcast.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               )}
 
@@ -392,18 +421,21 @@ export function UploadMediaModal() {
                 <>
                   <div className="space-y-2">
                     <label className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Source</label>
-                    <select
-                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-foreground"
-                      value={sourceId}
-                      onChange={(event) => setSourceId(event.target.value)}
+                    <Select
+                      value={sourceId || undefined}
+                      onValueChange={setSourceId}
                     >
-                      <option value="">Select source</option>
-                      {sources?.map((source) => (
-                        <option key={source.id} value={source.id}>
-                          {source.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full rounded-2xl border-border bg-background px-4 py-3 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-foreground">
+                        <SelectValue placeholder="Select source" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(sources ?? []).map((source) => (
+                          <SelectItem key={source.id} value={source.id}>
+                            {source.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-2">
                     <label className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Brand</label>
@@ -429,18 +461,21 @@ export function UploadMediaModal() {
               {target === "existing-ad" && (
                 <div className="space-y-2 lg:col-span-2">
                   <label className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Existing ad</label>
-                  <select
-                    className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-foreground"
-                    value={existingAdId}
-                    onChange={(event) => setExistingAdId(event.target.value)}
+                  <Select
+                    value={existingAdId || undefined}
+                    onValueChange={setExistingAdId}
                   >
-                    <option value="">Select ad</option>
-                    {adLibrary?.map((ad) => (
-                      <option key={ad.id} value={ad.id}>
-                        {ad.title}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="w-full rounded-2xl border-border bg-background px-4 py-3 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-foreground">
+                      <SelectValue placeholder="Select ad" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(adLibrary ?? []).map((ad) => (
+                        <SelectItem key={ad.id} value={ad.id}>
+                          {ad.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               )}
 
@@ -494,9 +529,9 @@ export function UploadMediaModal() {
                 )}
               </div>
             )}
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        )}
+      </Dialog>
     </>
   );
 }

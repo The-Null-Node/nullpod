@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Bell, ChevronDown, Settings } from "lucide-react";
 import podcastCover from "@/assets/podcast-cover.jpg";
 
@@ -28,11 +29,13 @@ export function AdsHeader() {
           <span className="absolute -right-0.5 -top-0.5 h-[var(--ads-size-8)] w-[var(--ads-size-8)] rounded-full bg-notification" />
         </button>
         <button className="flex items-center gap-[var(--ads-gap-12)] rounded-lg border border-border bg-panel px-[var(--ads-chip-px)] py-[var(--ads-chip-py)] shadow-soft transition-colors hover:bg-surface-subtle">
-          <div className="h-[var(--ads-size-36)] w-[var(--ads-size-36w)] shrink-0 overflow-hidden rounded-full bg-surface-subtle">
-            <img
-              src={podcastCover.src}
+          <div className="relative h-[var(--ads-size-36)] w-[var(--ads-size-36w)] shrink-0 overflow-hidden rounded-full bg-surface-subtle">
+            <Image
+              src={podcastCover}
               alt="Emma Warren"
-              className="h-full w-full object-cover"
+              fill
+              sizes="25px"
+              className="object-cover"
             />
           </div>
           <span className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)]">

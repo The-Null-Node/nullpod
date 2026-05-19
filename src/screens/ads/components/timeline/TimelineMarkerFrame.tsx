@@ -19,6 +19,7 @@ export function TimelineMarkerFrame({
   widthPx,
   trackWidthPx,
   isSelected,
+  isDragged,
   timelineRef,
   getScrollLeft,
   onCommit,
@@ -31,6 +32,7 @@ export function TimelineMarkerFrame({
   children,
 }: TimelineMarkerFrameProps) {
   const x = useMotionValue(0);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const pointerDownRef = useRef(false);
   const draggingRef = useRef(false);
   const rafRef = useRef<number | null>(null);
@@ -43,6 +45,12 @@ export function TimelineMarkerFrame({
   const lockedDirectionRef = useRef<"left" | "right" | null>(null);
   const anchorTrailRef = useRef<TimelinePreviewAnchor[]>([]);
   const latestAnchorTrailRef = useRef<TimelinePreviewAnchor[]>([]);
+  const latestPointerViewportPxRef = useRef(0);
+  const latestPointerDxRef = useRef(0);
+  const blockedStartPctRef = useRef<number | null>(null);
+  const startBodyViewportLeftRef = useRef(0);
+  const startBodyViewportTopRef = useRef(0);
+  const bodyHeightRef = useRef(0);
 
   const resetPreviewState = () => {
     lockedDirectionRef.current = null;
@@ -53,9 +61,22 @@ export function TimelineMarkerFrame({
 
   useEffect(() => {
     const startPct = (startPx / trackWidthPx) * 100;
+    if (pointerDownRef.current) {
+      blockedStartPctRef.current = startPct;
+      console.log("[timeline-marker] prop-rebase-blocked", {
+        markerId,
+        incomingStartPx: startPx,
+        incomingStartPct: startPct,
+        currentStartPct: startPositionRef.current,
+        currentRawPct: latestRawPctRef.current,
+      });
+      return;
+    }
+
     latestRawPctRef.current = startPct;
     startPositionRef.current = startPct;
-  }, [startPx, trackWidthPx]);
+    blockedStartPctRef.current = null;
+  }, [markerId, startPx, trackWidthPx]);
 
   useEffect(() => {
     return () => {
@@ -63,20 +84,43 @@ export function TimelineMarkerFrame({
     };
   }, []);
 
+  const applyBlockedStartPct = () => {
+    if (blockedStartPctRef.current === null) {
+      return;
+    }
+
+    latestRawPctRef.current = blockedStartPctRef.current;
+    startPositionRef.current = blockedStartPctRef.current;
+    blockedStartPctRef.current = null;
+  };
+
   const buildPreview = (
     rawStartPct: number,
     direction: "left" | "right" | null,
     anchorTrail: TimelinePreviewAnchor[],
+    pointerViewportPx: number,
+    pointerDx: number,
   ): TimelineMarkerPreview => {
-    const nextStartPx = (rawStartPct / 100) * trackWidthPx;
+    const rawStartPx = (rawStartPct / 100) * trackWidthPx;
+    const resolvedAnchor = anchorTrail.at(-1) ?? null;
+    const resolvedStartPx = resolvedAnchor?.commitStartPx ?? rawStartPx;
+    const resolvedStartPct = resolvedAnchor?.commitStartPct ?? rawStartPct;
+
     return {
       markerId,
       rawStartPct,
-      rawStartPx: nextStartPx,
+      rawStartPx,
+      pointerViewportPx,
+      bodyViewportLeftPx: startBodyViewportLeftRef.current + pointerDx,
+      bodyViewportTopPx: startBodyViewportTopRef.current,
+      bodyHeightPx: bodyHeightRef.current,
+      resolvedStartPct,
+      resolvedStartPx,
       widthPx,
-      endPx: nextStartPx + widthPx,
+      endPx: rawStartPx + widthPx,
       direction,
       anchorTrail,
+      resolvedAnchor,
     };
   };
 
@@ -92,6 +136,9 @@ export function TimelineMarkerFrame({
     const currentScrollLeft = getScrollLeft();
     const scrollDx = currentScrollLeft - startScrollLeftRef.current;
     const effectiveDx = pointerDx + scrollDx;
+    const pointerViewportPx = clientX - currentRect.left - currentScrollLeft;
+    latestPointerViewportPxRef.current = pointerViewportPx;
+    latestPointerDxRef.current = pointerDx;
 
     if (!draggingRef.current && Math.abs(effectiveDx) < TIMELINE_MARKER_DRAG_THRESHOLD_PX) {
       return;
@@ -117,7 +164,7 @@ export function TimelineMarkerFrame({
         : boundedPct > latestRawPctRef.current
           ? "right"
           : null;
-    const anchor = getPreviewAnchor(markerId, boundedPct);
+    const anchor = getPreviewAnchor(markerId, boundedPct, direction);
 
     if (anchorTrailRef.current.length && direction && direction !== lockedDirectionRef.current) {
       anchorTrailRef.current = [];
@@ -152,6 +199,14 @@ export function TimelineMarkerFrame({
     latestAnchorTrailRef.current = [...anchorTrailRef.current];
     const previewDx =
       ((boundedPct - startPositionRef.current) / 100) * trackWidthPx;
+    const preview = buildPreview(
+      boundedPct,
+      direction,
+      latestAnchorTrailRef.current,
+      pointerViewportPx,
+      pointerDx,
+    );
+    const resolvedPreviewDx = preview.resolvedStartPx - startPx;
     x.set(previewDx);
     console.log("[timeline-marker] preview-flush", {
       markerId,
@@ -167,10 +222,17 @@ export function TimelineMarkerFrame({
       rawStartPct: desiredPct,
       boundedPct,
       direction,
+      pointerViewportPx,
       previewDx,
+      resolvedPreviewDx,
+      rawStartPx: preview.rawStartPx,
+      resolvedStartPx: preview.resolvedStartPx,
+      pointerVsRawPxDelta: previewDx - pointerDx,
+      pointerVsResolvedPxDelta: resolvedPreviewDx - pointerDx,
       anchorTrailLength: latestAnchorTrailRef.current.length,
+      resolvedAnchor: preview.resolvedAnchor,
     });
-    onPreviewChange(buildPreview(boundedPct, direction, latestAnchorTrailRef.current));
+    onPreviewChange(preview);
   };
 
   const scheduleMove = (clientX: number) => {
@@ -195,6 +257,7 @@ export function TimelineMarkerFrame({
       onPreviewChange(null);
       resetPreviewState();
       onInteractionEnd(markerId);
+      applyBlockedStartPct();
       return;
     }
 
@@ -211,6 +274,7 @@ export function TimelineMarkerFrame({
       onPreviewChange(null);
       resetPreviewState();
       onInteractionEnd(markerId);
+      applyBlockedStartPct();
       requestAnimationFrame(() => x.set(0));
       return;
     }
@@ -219,17 +283,28 @@ export function TimelineMarkerFrame({
       markerId,
       startedPct,
       finalPct,
+      finalPointerViewportPx: latestPointerViewportPxRef.current,
       anchorTrailLength: latestAnchorTrailRef.current.length,
     });
-    onCommit(markerId, finalPct, latestAnchorTrailRef.current);
+    onCommit(
+      buildPreview(
+        finalPct,
+        null,
+        latestAnchorTrailRef.current,
+        latestPointerViewportPxRef.current,
+        latestPointerDxRef.current,
+      ),
+    );
     onPreviewChange(null);
     resetPreviewState();
     onInteractionEnd(markerId);
+    applyBlockedStartPct();
     requestAnimationFrame(() => x.set(0));
   };
 
   return (
     <motion.div
+      ref={frameRef}
       className="absolute inset-y-0 z-20"
       style={{
         left: `${startPx}px`,
@@ -247,6 +322,10 @@ export function TimelineMarkerFrame({
         pointerDownRef.current = true;
         draggingRef.current = false;
         rectRef.current = timelineRef.current?.getBoundingClientRect() ?? null;
+        const frameRect = frameRef.current?.getBoundingClientRect();
+        startBodyViewportLeftRef.current = frameRect?.left ?? 0;
+        startBodyViewportTopRef.current = frameRect?.top ?? 0;
+        bodyHeightRef.current = frameRect?.height ?? 0;
         startClientXRef.current = e.clientX;
         startScrollLeftRef.current = getScrollLeft();
         startPositionRef.current = (startPx / trackWidthPx) * 100;
@@ -270,7 +349,9 @@ export function TimelineMarkerFrame({
       onPointerCancel={finishDrag}
       onLostPointerCapture={finishDrag}
     >
-      {children}
+      <div className={isDragged ? "h-full w-full opacity-0" : "h-full w-full"}>
+        {children}
+      </div>
     </motion.div>
   );
 }

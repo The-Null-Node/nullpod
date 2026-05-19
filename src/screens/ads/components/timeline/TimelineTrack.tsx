@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from "react";
 import { TIMELINE_MIN_MARKER_WIDTH_PX, TIMELINE_SEQUENCE_GAP_PX, TIMELINE_TRACK_CONTENT_INSET_PX } from "@/screens/ads/constants";
 import type {
   TimelineAdMap,
@@ -7,14 +7,13 @@ import type {
   TimelinePreviewAnchor,
   TimelineRenderMarker,
 } from "@/screens/ads/types";
-import { TimelineABMarker } from "./TimelineABMarker";
-import { TimelineAutoMarker } from "./TimelineAutoMarker";
+import { TimelineABMarker, TimelineABMarkerBody } from "./TimelineABMarker";
+import { TimelineAutoMarker, TimelineAutoMarkerBody } from "./TimelineAutoMarker";
 import { TimelinePinkSpan } from "./TimelinePinkSpan";
 import { TimelinePlayhead } from "./TimelinePlayhead";
 import type { TimelineRulerDecoration } from "./TimelineRuler";
-import { TimelineStaticMarker } from "./TimelineStaticMarker";
+import { TimelineStaticMarker, TimelineStaticMarkerBody } from "./TimelineStaticMarker";
 import type { TransientStore } from "./createTransientStore";
-import { createTransientStore } from "./createTransientStore";
 
 type TimelineTrackProps = {
   timelineRef: RefObject<HTMLDivElement | null>;
@@ -28,16 +27,17 @@ type TimelineTrackProps = {
   mapCompositionMsToSourceMs: (compositionTimeMs: number) => number;
   adById: TimelineAdMap;
   setPlayhead: (playhead: number) => void;
+  dragSessionStore: TransientStore<TimelineMarkerPreview | null>;
   dragViewportPreviewStore: TransientStore<TimelineDragViewportPreview | null>;
   rulerDecorationPreviewStore: TransientStore<TimelineRulerDecoration | null>;
   onSelectMarker: (id: string) => void;
   clampPreviewPosition: (id: string, desiredPosition: number) => number;
-  getPreviewAnchor: (id: string, rawStartPct: number) => TimelinePreviewAnchor | null;
-  onMarkerCommit: (
+  getPreviewAnchor: (
     id: string,
     rawStartPct: number,
-    anchorTrail: TimelinePreviewAnchor[],
-  ) => void;
+    direction: "left" | "right" | null,
+  ) => TimelinePreviewAnchor | null;
+  onMarkerCommit: (preview: TimelineMarkerPreview) => void;
   onMarkerPreviewChange: (preview: TimelineMarkerPreview | null) => void;
   getScrollLeft: () => number;
   onMarkerInteractionStart: (markerId: string) => void;
@@ -137,6 +137,7 @@ export function TimelineTrack({
   mapCompositionMsToSourceMs,
   adById,
   setPlayhead,
+  dragSessionStore,
   dragViewportPreviewStore,
   rulerDecorationPreviewStore,
   onSelectMarker,
@@ -164,13 +165,10 @@ export function TimelineTrack({
     widthPx: getMarkerWidthPx(marker, pixelsPerSecond),
     endPx: (marker.startPct / 100) * widthPx + getMarkerWidthPx(marker, pixelsPerSecond),
   }));
-  const [dragPreviewStore] = useState(() =>
-    createTransientStore<TimelineMarkerPreview | null>(null),
-  );
   const dragPreview = useSyncExternalStore(
-    dragPreviewStore.subscribe,
-    dragPreviewStore.getSnapshot,
-    dragPreviewStore.getSnapshot,
+    dragSessionStore.subscribe,
+    dragSessionStore.getSnapshot,
+    dragSessionStore.getSnapshot,
   );
   const decorationPreview = useMemo<TimelineRulerDecoration | null>(() => {
     if (!dragPreview) return null;
@@ -197,23 +195,26 @@ export function TimelineTrack({
 
     return {
       markerId: dragPreview.markerId,
-      rawCenterPx:
-        TIMELINE_TRACK_CONTENT_INSET_PX +
-        dragPreview.rawStartPx +
-        dragPreview.widthPx / 2,
+      pointerViewportPx: dragPreview.pointerViewportPx,
     };
   }, [dragPreview]);
   const slotLayouts = markerLayouts.map((layout) => {
     if (!dragPreview || dragPreview.markerId !== layout.marker.id) return layout;
 
-    const slotBoundaryPx =
-      dragPreview.anchorTrail[0]?.blockBoundaryPx ?? dragPreview.rawStartPx;
+    console.log("[timeline-track] slot-preview", {
+      markerId: dragPreview.markerId,
+      rawStartPx: dragPreview.rawStartPx,
+      resolvedStartPx: dragPreview.resolvedStartPx,
+      pointerViewportPx: dragPreview.pointerViewportPx,
+      widthPx: dragPreview.widthPx,
+      resolvedAnchor: dragPreview.resolvedAnchor,
+    });
 
     return {
       ...layout,
-      startPx: slotBoundaryPx,
+      startPx: dragPreview.resolvedStartPx,
       widthPx: 0,
-      endPx: slotBoundaryPx,
+      endPx: dragPreview.resolvedStartPx,
     };
   });
   const spans = buildPinkSpans(
@@ -221,6 +222,9 @@ export function TimelineTrack({
     widthPx,
     durationMs,
   );
+  const draggedMarker = dragPreview
+    ? markers.find((marker) => marker.id === dragPreview.markerId) ?? null
+    : null;
   const draggingPlayheadRef = useRef(false);
 
   const updatePlayheadFromClientX = (clientX: number) => {
@@ -282,11 +286,12 @@ export function TimelineTrack({
               trackWidthPx: widthPx,
               timeMs: marker.timeMs,
               isSelected: marker.isSelected,
+              isDragged: dragPreview?.markerId === marker.id,
               timelineRef,
               getScrollLeft,
               onCommit: onMarkerCommit,
               onPreviewChange: (preview: TimelineMarkerPreview | null) => {
-                dragPreviewStore.set(preview);
+                dragSessionStore.set(preview);
                 onMarkerPreviewChange(preview);
               },
               onSelect: onSelectMarker,
@@ -308,6 +313,30 @@ export function TimelineTrack({
           })}
         </div>
       </div>
+
+      {dragPreview && draggedMarker ? (
+        <div
+          className="pointer-events-none fixed z-[70]"
+          style={{
+            left: `${dragPreview.bodyViewportLeftPx}px`,
+            top: `${dragPreview.bodyViewportTopPx}px`,
+            width: `${dragPreview.widthPx}px`,
+            height: `${dragPreview.bodyHeightPx}px`,
+          }}
+        >
+          {draggedMarker.kind === "auto" ? (
+            <TimelineAutoMarkerBody isSelected={draggedMarker.isSelected} />
+          ) : draggedMarker.kind === "static" ? (
+            <TimelineStaticMarkerBody
+              staticAdId={draggedMarker.staticAdId}
+              adById={adById}
+              isSelected={draggedMarker.isSelected}
+            />
+          ) : (
+            <TimelineABMarkerBody isSelected={draggedMarker.isSelected} />
+          )}
+        </div>
+      ) : null}
 
       <TimelinePlayhead
         playheadPx={playheadPx}
