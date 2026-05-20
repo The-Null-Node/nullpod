@@ -24,6 +24,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - When working in a read-only/planning phase, stay analytical. When the user says `go` or an explicit system/runtime handoff switches from plan/read-only to build mode, start implementing immediately rather than repeating the plan.
 - Save substantial plans in-repo when useful, then continue execution from that saved plan instead of restating it repeatedly.
 - If UI semantics are questionable, include a diagnostics pass that identifies which elements should be real buttons/components and which currently misuse button semantics.
+- When the user explicitly requests progressive git commits, create a commit at each real implementation milestone instead of batching multiple milestones into one large commit.
 
 ## Examples and Counterexamples
 
