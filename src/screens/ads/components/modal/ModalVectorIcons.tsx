@@ -17,6 +17,21 @@ export function ModalCloseIcon({ className }: ModalIconProps) {
   );
 }
 
+export function ModalPlusIcon({ className }: ModalIconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="-1 -1 16 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path d="M7 2V12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M2 7H12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function ModalSearchIcon({ className }: ModalIconProps) {
   return (
     <svg

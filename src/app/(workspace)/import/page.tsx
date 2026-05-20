@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AdsSectionCard } from "@/screens/ads/components/page/AdsSectionCard";
 import { UploadMediaModal } from "@/screens/ads/components/media/UploadMediaModal";
 import { api } from "@/lib/api";
 
@@ -59,20 +60,27 @@ export default function ImportPage() {
   }, [assets]);
 
   return (
-    <div className="space-y-8 p-6 sm:p-8">
-      <section className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-sm lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-3">
-          <p className="text-sm font-medium uppercase tracking-[0.18em] text-muted-foreground">
-            Import
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+    <div className="mx-auto flex min-h-full w-full max-w-[var(--ads-page-max)] flex-col gap-[var(--ads-gap-y)] px-[var(--ads-page-px)] py-[var(--ads-page-py)]">
+      <section className="flex flex-col gap-5 rounded-3xl border border-border bg-panel px-6 py-5 shadow-soft xl:flex-row xl:items-end xl:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              Import
+            </p>
+            <div className="rounded-full border border-border bg-background px-4 py-2 text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {summary.total} asset{summary.total === 1 ? "" : "s"} in library
+            </div>
+          </div>
+          <h1 className="mt-3 max-w-[42rem] text-[length:var(--ads-title-size)] font-bold leading-[var(--ads-title-leading)] tracking-tight text-foreground">
             Upload and organize media
           </h1>
-          <p className="max-w-3xl text-sm text-muted-foreground">
+          <p className="mt-3 max-w-[44rem] text-[length:var(--ads-body-size)] font-semibold leading-[calc(var(--ads-body-leading)+2px)] text-muted-foreground">
             Bring new video into the catalog, wait for stream readiness, and only then link it to an episode or ad.
           </p>
         </div>
-        <UploadMediaModal />
+        <div className="shrink-0">
+          <UploadMediaModal />
+        </div>
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -82,20 +90,16 @@ export default function ImportPage() {
         <SummaryCard label="Ad assets" value={summary.ad} />
       </section>
 
-      <section className="rounded-3xl border border-border bg-card shadow-sm">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-lg font-semibold">All media</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Every imported asset, its ingest status, and the record it currently feeds.
-          </p>
-        </div>
-
+      <AdsSectionCard
+        title="All media"
+        description="Every imported asset, its ingest status, and the record it currently feeds."
+      >
         {isLoading ? (
-          <div className="px-5 py-6 text-sm text-muted-foreground">
+          <div className="text-[length:var(--ads-body-size)] font-semibold text-muted-foreground">
             Loading media library...
           </div>
         ) : error ? (
-          <div className="px-5 py-6 text-sm text-destructive">
+          <div className="text-[length:var(--ads-body-size)] font-semibold text-destructive">
             {error instanceof Error ? error.message : "Unable to load media library."}
           </div>
         ) : assets && assets.length > 0 ? (
@@ -155,20 +159,22 @@ export default function ImportPage() {
             </table>
           </div>
         ) : (
-          <div className="px-5 py-10 text-center text-sm text-muted-foreground">
+          <div className="py-4 text-center text-[length:var(--ads-body-size)] font-semibold text-muted-foreground">
             No media has been imported yet.
           </div>
         )}
-      </section>
+      </AdsSectionCard>
     </div>
   );
 }
 
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-      <div className="text-sm font-medium text-muted-foreground">{label}</div>
-      <div className="mt-3 text-3xl font-bold tracking-tight text-foreground">
+    <div className="rounded-2xl border border-border bg-panel p-5 shadow-soft">
+      <div className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        {label}
+      </div>
+      <div className="mt-3 text-[28px] font-bold leading-none tracking-tight text-foreground">
         {value}
       </div>
     </div>
