@@ -87,7 +87,7 @@ export function AdsSidebar() {
                     ? "text-sidebar-foreground"
                     : enabled
                       ? "text-sidebar-muted hover:text-sidebar-foreground"
-                      : "cursor-not-allowed text-sidebar-muted/55",
+                      : "text-sidebar-muted",
                 );
 
                 if (!enabled) {

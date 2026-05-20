@@ -70,7 +70,7 @@ export const adsLayoutVars: Record<string, string> = {
   "--ads-gap-12": "8px",
   "--ads-sidebar-top-group-gap": "20px",
   "--ads-sidebar-nav-gap": "12px",
-  "--ads-sidebar-group-gap": "28px",
+  "--ads-sidebar-group-gap": "5vh",
   "--ads-sidebar-widget-gap": "16px",
   "--ads-sidebar-utility-gap": "16px",
   "--ads-sidebar-switch-h": "18px",
