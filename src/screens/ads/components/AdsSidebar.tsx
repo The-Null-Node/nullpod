@@ -40,7 +40,7 @@ export function AdsSidebar() {
                 asChild
                 variant="sidebarAction"
                 size="sm"
-                className="h-[var(--ads-size-44)] w-full rounded-md font-medium [font-family:Inter,sans-serif] text-[length:var(--ads-small-size)] leading-[var(--ads-small-leading)]"
+                className="h-[var(--ads-size-44)] w-full rounded-md font-medium text-[length:var(--ads-small-size)] leading-[var(--ads-small-leading)]"
               >
                 <Link href="/import">Create an episode</Link>
               </Button>

@@ -16,7 +16,7 @@ export const adsLayoutVars: Record<string, string> = {
   "--ads-player-preview-h": "274px",
   "--ads-player-aspect": "724 / 392",
   "--ads-markers-w": "290px",
-  "--ads-track-frame-h": "92px",
+  "--ads-track-frame-h": "112px",
   "--ads-track-content-inset-x": "5px",
   "--ads-track-content-inset-y": "5px",
   "--ads-track-shell-h":
@@ -121,7 +121,7 @@ export const adsLayoutVars: Record<string, string> = {
   "--ads-row-px": "12px",
   "--ads-row-py": "8px",
   "--ads-track-top": "8px",
-  "--ads-track-h": "76px",
+  "--ads-track-h": "96px",
   "--ads-playhead-overhang": "39px",
   "--ads-playhead-handle-size": "32px",
   "--ads-playhead-handle-padding": "8px",

@@ -18,30 +18,36 @@ export function TimelineStaticMarkerBody({
   return (
     <div
       className={cn(
-        "flex h-full w-full flex-col items-center justify-between overflow-hidden rounded-[6px] bg-timeline-static-card px-[var(--ads-row-px)] py-[var(--ads-row-py)]",
+        "flex h-full w-full flex-col overflow-hidden rounded-[6px] bg-timeline-static-card",
         isSelected && "ring-1 ring-blue-900/60",
       )}
     >
-      <div className="flex h-[13px] w-[13px] items-center justify-center rounded-[3.5px] border border-[#1E40AF]">
-        <StaticMarkerIcon className="h-[7.495px] w-[5.705px]" />
+      <div className="flex justify-center px-[var(--ads-row-px)] pt-[8px]">
+        <div className="flex h-[13px] w-[13px] items-center justify-center rounded-[3.5px] border border-[#1E40AF]">
+          <StaticMarkerIcon className="h-[7.495px] w-[5.705px]" />
+        </div>
       </div>
-      <div className="relative h-[36px] w-full overflow-hidden border-y-2 border-[#18181B] bg-zinc-900/10">
+      <div className="h-[15px] shrink-0" />
+      <div className="relative h-[36px] w-full shrink-0 overflow-hidden border-y-2 border-[#18181B] bg-zinc-900/10">
         {ad ? (
           <Image
             alt={ad.title}
             src={ad.thumbnailUrl}
             fill
-            sizes="44px"
+            sizes="66px"
             className="object-cover"
             unoptimized
           />
         ) : null}
       </div>
-      <GripVerticalDots
-        className="h-4 w-4"
-        stroke="#1E40AF"
-        strokeWidth={2}
-      />
+      <div className="flex-1 min-h-[9px]" />
+      <div className="flex h-[22px] shrink-0 items-center justify-center px-[var(--ads-row-px)] pb-[8px]">
+        <GripVerticalDots
+          className="h-4 w-4"
+          stroke="#1E40AF"
+          strokeWidth={2}
+        />
+      </div>
     </div>
   );
 }

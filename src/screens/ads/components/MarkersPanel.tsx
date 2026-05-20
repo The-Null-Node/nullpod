@@ -3,6 +3,49 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Marker } from "../types";
 
+function AutoPlaceButtonIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className="h-4 w-4"
+    >
+      <path
+        d="M2 14.3333L9.4667 6.8666"
+        stroke="#18181B"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M10.5335 5.8L11.6002 4.7333"
+        stroke="#18181B"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M7.5335 1.4V3.8M6.3335 2.6H8.7335"
+        stroke="#18181B"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+      />
+      <path
+        d="M13.8335 1V3.4M12.6335 2.2H15.0335"
+        stroke="#18181B"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+      />
+      <path
+        d="M13.6335 6.8V9.2M12.4335 8H14.8335"
+        stroke="#18181B"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function MarkerRow({
   marker,
   index,
@@ -120,10 +163,13 @@ export function MarkersPanel({
           <Button
             variant="softPanel"
             size="sm"
-            className="h-[var(--ads-size-44)] w-full text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)]"
+            className="h-[40px] w-full justify-center rounded-[6px] border-[#E4E4E7] bg-background text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)] hover:bg-surface-subtle"
             onClick={onAutoPlace}
           >
-            Automatically place <span className="text-[13px]">✨</span>
+            <span className="inline-flex items-center gap-2">
+              <span>Automatically place</span>
+              <AutoPlaceButtonIcon />
+            </span>
           </Button>
         </div>
       </div>

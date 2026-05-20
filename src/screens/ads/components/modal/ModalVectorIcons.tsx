@@ -21,13 +21,16 @@ export function ModalPlusIcon({ className }: ModalIconProps) {
   return (
     <svg
       className={className}
-      viewBox="-1 -1 16 16"
+      viewBox="0 0 14 14"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <path d="M7 2V12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M2 7H12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path
+        d="M8.02344 5.73633C8.03641 5.7493 8.03632 5.77017 8.02344 5.7832L0.556641 13.25C0.550103 13.2565 0.541761 13.2598 0.533203 13.2598L0.509766 13.25C0.496934 13.2371 0.496723 13.2162 0.509766 13.2031L7.97656 5.73633C7.98954 5.72346 8.01045 5.72347 8.02344 5.73633ZM10.1572 3.60352C10.1698 3.61653 10.17 3.63747 10.1572 3.65039L9.08984 4.7168C9.07671 4.7297 9.05579 4.72962 9.04297 4.7168C9.03012 4.70384 9.03013 4.68292 9.04297 4.66992L10.1094 3.60352C10.1224 3.59045 10.1442 3.59045 10.1572 3.60352Z"
+        fill="#09090B"
+        stroke="#18181B"
+      />
     </svg>
   );
 }
