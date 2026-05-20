@@ -21,6 +21,7 @@ import { adsManrope } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { adsLayoutVars } from "../../constants";
 import {
+  ModalCheckIcon,
   ModalChevronDownIcon,
   ModalCloseIcon,
   ModalPlusIcon,
@@ -43,10 +44,16 @@ type UploadSummary = {
   target: UploadTarget;
   adId?: string;
   episodeId?: string;
+  recordLabel?: string;
 };
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const CLOUDFLARE_BASIC_DIRECT_UPLOAD_MAX_BYTES = 200 * 1024 * 1024;
+const UPLOAD_PROGRESS_FILE_MAX_PCT = 86;
+const UPLOAD_PROGRESS_PROCESSING_MIN_PCT = 88;
+const UPLOAD_PROGRESS_PROCESSING_MAX_PCT = 96;
+const UPLOAD_PROGRESS_LINKING_PCT = 98;
+const UPLOAD_PROGRESS_COMPLETE_PCT = 100;
 
 const UPLOAD_TARGET_LABELS: Record<UploadTarget, string> = {
   "asset-only": "Asset only",
@@ -62,7 +69,7 @@ const uploadInputClassName =
 const uploadSelectTriggerClassName =
   "h-[var(--ads-dialog-upload-control-h)] w-full rounded-lg border border-border bg-background px-4 text-[12px] font-semibold leading-4 text-foreground shadow-soft outline-none transition-colors focus:border-foreground focus:ring-2 focus:ring-ring focus:ring-offset-2 [&>svg]:hidden";
 const uploadSelectContentClassName =
-  "rounded-lg border border-border bg-background p-1 text-foreground shadow-modal";
+  "!z-[110] rounded-lg border border-border bg-background p-1 text-foreground shadow-modal";
 const uploadSelectItemClassName =
   "rounded-md py-2 pl-8 pr-3 text-[12px] font-semibold leading-4 focus:bg-surface-subtle focus:text-foreground";
 
@@ -75,12 +82,28 @@ const formatUploadFileSize = (bytes: number) => {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 };
 
+const getUploadProgressMessage = (summary: UploadSummary) => {
+  if (summary.target === "asset-only") {
+    return "The media is in your library and ready to link anywhere in the workspace.";
+  }
+
+  if (summary.target === "existing-ad") {
+    return `The uploaded media has been attached to ${summary.recordLabel ?? "the selected ad"}.`;
+  }
+
+  if (summary.target === "new-ad") {
+    return `A new ad${summary.recordLabel ? `, ${summary.recordLabel},` : ""} was created and linked to this media.`;
+  }
+
+  return `A new episode${summary.recordLabel ? `, ${summary.recordLabel},` : ""} was created with this media as the main asset.`;
+};
+
 export function UploadMediaModal() {
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(false);
   const [assetTitle, setAssetTitle] = useState("");
   const [assetDescription, setAssetDescription] = useState("");
-  const [target, setTarget] = useState<UploadTarget>("asset-only");
+  const [target, setTarget] = useState<UploadTarget>("new-ad");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [existingAdId, setExistingAdId] = useState("");
   const [podcastId, setPodcastId] = useState("");
@@ -89,6 +112,7 @@ export function UploadMediaModal() {
   const [campaign, setCampaign] = useState("");
   const [episodeNumber, setEpisodeNumber] = useState("");
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>("idle");
+  const [uploadProgressPct, setUploadProgressPct] = useState(0);
   const [uploadMessage, setUploadMessage] = useState<string | null>(null);
   const [uploadSummary, setUploadSummary] = useState<UploadSummary | null>(null);
 
@@ -119,6 +143,19 @@ export function UploadMediaModal() {
             ? "Uploading"
             : "Processing";
 
+      const processingPct = Math.min(
+        UPLOAD_PROGRESS_PROCESSING_MAX_PCT,
+        Math.max(
+          UPLOAD_PROGRESS_PROCESSING_MIN_PCT,
+          Math.round(
+            UPLOAD_PROGRESS_PROCESSING_MIN_PCT +
+              (attempt / maxAttempts) *
+                (UPLOAD_PROGRESS_PROCESSING_MAX_PCT - UPLOAD_PROGRESS_PROCESSING_MIN_PCT),
+          ),
+        ),
+      );
+
+      setUploadProgressPct(processingPct);
       setUploadMessage(
         `${statusLabel} asset ${attempt}/${maxAttempts}${
           syncedAsset.playbackHlsUrl ? " • HLS ready" : ""
@@ -148,7 +185,7 @@ export function UploadMediaModal() {
   const resetForm = () => {
     setAssetTitle("");
     setAssetDescription("");
-    setTarget("asset-only");
+    setTarget("new-ad");
     setSelectedFile(null);
     setExistingAdId("");
     setPodcastId("");
@@ -157,6 +194,7 @@ export function UploadMediaModal() {
     setCampaign("");
     setEpisodeNumber("");
     setUploadPhase("idle");
+    setUploadProgressPct(0);
     setUploadMessage(null);
     setUploadSummary(null);
   };
@@ -177,6 +215,7 @@ export function UploadMediaModal() {
 
       const assetKind = target === "new-episode" ? "podcast" : "ad";
       setUploadPhase("creating-ticket");
+      setUploadProgressPct(5);
       setUploadMessage("Preparing upload...");
       const { asset, uploadUrl } = await api.createDirectUpload({
         kind: assetKind,
@@ -185,16 +224,49 @@ export function UploadMediaModal() {
       });
 
       setUploadPhase("uploading-bytes");
+      setUploadProgressPct(8);
       setUploadMessage("Uploading media...");
-      const formData = new FormData();
-      formData.append("file", selectedFile);
-      const uploadResponse = await fetch(uploadUrl, {
-        method: "POST",
-        body: formData,
+      const uploadResponse = await new Promise<{
+        status: number;
+        statusText: string;
+        responseText: string;
+      }>((resolve, reject) => {
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", uploadUrl);
+        xhr.upload.onprogress = (event) => {
+          if (!event.lengthComputable || event.total <= 0) {
+            return;
+          }
+
+          const nextPct = Math.min(
+            UPLOAD_PROGRESS_FILE_MAX_PCT,
+            Math.max(
+              8,
+              Math.round(
+                (event.loaded / event.total) * UPLOAD_PROGRESS_FILE_MAX_PCT,
+              ),
+            ),
+          );
+          setUploadProgressPct(nextPct);
+          setUploadMessage(`Uploading media... ${nextPct}%`);
+        };
+        xhr.onload = () => {
+          resolve({
+            status: xhr.status,
+            statusText: xhr.statusText,
+            responseText: xhr.responseText,
+          });
+        };
+        xhr.onerror = () => reject(new Error("Upload failed. Check your network connection and try again."));
+        xhr.onabort = () => reject(new Error("Upload was cancelled before it completed."));
+        xhr.send(formData);
       });
 
-      if (!uploadResponse.ok) {
-        const responseText = await uploadResponse.text();
+      if (uploadResponse.status < 200 || uploadResponse.status >= 300) {
+        const responseText = uploadResponse.responseText;
         console.error("[upload] direct-upload-failed", {
           status: uploadResponse.status,
           statusText: uploadResponse.statusText,
@@ -221,9 +293,11 @@ export function UploadMediaModal() {
       }
 
       setUploadPhase("waiting-for-ingest");
+      setUploadProgressPct(UPLOAD_PROGRESS_PROCESSING_MIN_PCT);
       setUploadMessage("Waiting for the stream to become playable...");
       const syncedAsset = await waitForAssetReady(asset.id);
       setUploadPhase("linking-records");
+      setUploadProgressPct(UPLOAD_PROGRESS_LINKING_PCT);
 
       if (target === "existing-ad") {
         if (!existingAdId) {
@@ -235,12 +309,14 @@ export function UploadMediaModal() {
           label: assetTitle,
           isPrimary: false,
         });
+        const existingAd = adLibrary?.find((ad) => ad.id === existingAdId);
         return {
           summary: {
             assetId: syncedAsset.id,
             assetTitle: syncedAsset.title,
             target,
             adId: existingAdId,
+            recordLabel: existingAd?.title,
           } satisfies UploadSummary,
         };
       }
@@ -269,6 +345,7 @@ export function UploadMediaModal() {
             assetTitle: syncedAsset.title,
             target,
             adId: ad.id,
+            recordLabel: ad.title,
           } satisfies UploadSummary,
         };
       }
@@ -291,6 +368,7 @@ export function UploadMediaModal() {
             assetTitle: syncedAsset.title,
             target,
             episodeId: episode.id,
+            recordLabel: episode.title,
           } satisfies UploadSummary,
         };
       }
@@ -305,6 +383,7 @@ export function UploadMediaModal() {
     },
     onSuccess: async ({ summary }) => {
       setUploadPhase("success");
+      setUploadProgressPct(UPLOAD_PROGRESS_COMPLETE_PCT);
       setUploadMessage("Media upload complete.");
       setUploadSummary(summary);
       await Promise.all([
@@ -337,10 +416,34 @@ export function UploadMediaModal() {
                 ? "Complete"
                 : "Error";
   const isPending = uploadMutation.isPending;
-  const showStatusCard = Boolean(phaseLabel || uploadMessage || uploadSummary);
+  const uploadView =
+    uploadPhase === "success"
+      ? "success"
+      : isPending
+        ? "progress"
+        : "form";
+  const isSubmitDisabled =
+    !selectedFile ||
+    !assetTitle ||
+    isPending ||
+    (target === "new-ad" && (!sourceId || !brand.trim() || !campaign.trim())) ||
+    (target === "existing-ad" && !existingAdId);
   const selectedFileMeta = selectedFile
     ? `${formatUploadFileSize(selectedFile.size)}${selectedFile.type ? ` • ${selectedFile.type}` : ""}`
     : "Up to 200 MB direct upload";
+  const showInlineError = uploadPhase === "error" && Boolean(uploadMessage);
+  const progressHeadline =
+    uploadPhase === "waiting-for-ingest"
+      ? "Processing media"
+      : uploadPhase === "linking-records"
+        ? "Linking records"
+        : "Uploading media";
+  const progressSubcopy =
+    uploadPhase === "waiting-for-ingest"
+      ? "We are waiting for the stream provider to finish preparing playback."
+      : uploadPhase === "linking-records"
+        ? "Finalizing the library records and refreshing the workspace."
+        : "Uploading the media bytes to the provider.";
 
   const closeModal = () => {
     if (isPending) return;
@@ -384,137 +487,61 @@ export function UploadMediaModal() {
               <div className="flex items-start justify-between gap-[var(--ads-dialog-upload-header-gap)]">
                 <div>
                   <DialogTitle className="text-[14px] font-bold leading-5 text-foreground">
-                    Upload media
+                    {uploadView === "success" ? "Upload complete" : "Upload media"}
                   </DialogTitle>
                   <DialogDescription className="mt-2 max-w-[34rem] text-[12px] font-semibold leading-4 text-muted-foreground">
-                    Add a new video, wait for stream readiness, and link it only after the asset is playable.
+                    {uploadView === "success"
+                      ? uploadSummary
+                        ? getUploadProgressMessage(uploadSummary)
+                        : "Your media has been uploaded and is ready to use."
+                      : "Add a new video, wait for stream readiness, and link it only after the asset is playable."}
                   </DialogDescription>
                 </div>
-                <button
-                  type="button"
-                  aria-label="Close modal"
-                  className="flex h-[var(--ads-dialog-upload-close-hit)] w-[var(--ads-dialog-upload-close-hit)] shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-subtle"
-                  onClick={closeModal}
-                >
-                  <ModalCloseIcon className="h-[16px] w-[16px]" />
-                </button>
+                {uploadView === "success" ? null : (
+                  <button
+                    type="button"
+                    aria-label="Close modal"
+                    className={cn(
+                      "flex h-[var(--ads-dialog-upload-close-hit)] w-[var(--ads-dialog-upload-close-hit)] shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-subtle",
+                      isPending && "cursor-not-allowed opacity-40 hover:bg-transparent",
+                    )}
+                    onClick={closeModal}
+                    disabled={isPending}
+                  >
+                    <ModalCloseIcon className="h-[16px] w-[16px]" />
+                  </button>
+                )}
               </div>
 
               <div className="h-px w-full bg-border" />
 
-              <div className="grid gap-[var(--ads-dialog-upload-grid-gap)] lg:grid-cols-2">
-                <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
-                  <label className={uploadFieldLabelClassName}>Media title</label>
-                  <input
-                    className={uploadInputClassName}
-                    value={assetTitle}
-                    onChange={(event) => setAssetTitle(event.target.value)}
-                    placeholder="Milk & Cancer episode master"
-                  />
-                </div>
-                <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
-                  <label className={uploadFieldLabelClassName}>Destination</label>
-                  <Select
-                    value={target}
-                    onValueChange={(value) => setTarget(value as UploadTarget)}
-                  >
-                    <SelectTrigger className={uploadSelectTriggerClassName}>
-                      <SelectValue />
-                      <div className="ml-3 shrink-0 text-muted-foreground">
-                        <ModalChevronDownIcon className="h-[14px] w-[14px]" />
-                      </div>
-                    </SelectTrigger>
-                    <SelectContent
-                      sideOffset={8}
-                      className={cn(adsManrope.className, uploadSelectContentClassName)}
-                    >
-                      <SelectItem className={uploadSelectItemClassName} value="asset-only">Asset only</SelectItem>
-                      <SelectItem className={uploadSelectItemClassName} value="new-ad">New ad</SelectItem>
-                      <SelectItem className={uploadSelectItemClassName} value="existing-ad">Existing ad</SelectItem>
-                      <SelectItem className={uploadSelectItemClassName} value="new-episode">New episode</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+              {uploadView === "form" ? (
+                <>
+                  {showInlineError ? (
+                    <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-[12px] font-semibold leading-4 text-destructive shadow-soft">
+                      {uploadMessage}
+                    </div>
+                  ) : null}
 
-                <div className="space-y-[var(--ads-dialog-upload-field-gap)] lg:col-span-2">
-                  <label className={uploadFieldLabelClassName}>File</label>
-                  <label className="flex min-h-[var(--ads-dialog-upload-control-h)] cursor-pointer items-center justify-between gap-4 rounded-lg border border-border bg-background px-4 py-3 text-left shadow-soft transition-colors hover:bg-surface-subtle focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={cn(
-                          "block truncate text-[12px] font-semibold leading-4",
-                          selectedFile ? "text-foreground" : "text-muted-foreground",
-                        )}
-                      >
-                        {selectedFile ? selectedFile.name : "Choose a video file to upload"}
-                      </span>
-                      <span className="mt-1 block truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        {selectedFileMeta}
-                      </span>
-                    </span>
-                    <span className="shrink-0 rounded-full border border-border bg-panel px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground">
-                      {selectedFile ? "Replace file" : "Choose file"}
-                    </span>
-                    <input
-                      type="file"
-                      accept="video/*"
-                      onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
-                      className="sr-only"
-                    />
-                  </label>
-                </div>
-
-                <div className="space-y-[var(--ads-dialog-upload-field-gap)] lg:col-span-2">
-                  <label className={uploadFieldLabelClassName}>Notes</label>
-                  <textarea
-                    className="min-h-[var(--ads-dialog-upload-textarea-min-h)] w-full rounded-lg border border-border bg-background px-4 py-3 text-[12px] font-semibold leading-4 text-foreground shadow-soft outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                    value={assetDescription}
-                    onChange={(event) => setAssetDescription(event.target.value)}
-                    placeholder="Optional context for this upload"
-                  />
-                </div>
-
-                {(target === "new-ad" || target === "new-episode") && (
-                  <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
-                    <label className={uploadFieldLabelClassName}>Podcast</label>
-                    <Select
-                      value={podcastId || undefined}
-                      onValueChange={(value) =>
-                        setPodcastId(value === "__none__" ? "" : value)
-                      }
-                    >
-                      <SelectTrigger className={uploadSelectTriggerClassName}>
-                        <SelectValue placeholder="Select podcast" />
-                        <div className="ml-3 shrink-0 text-muted-foreground">
-                          <ModalChevronDownIcon className="h-[14px] w-[14px]" />
-                        </div>
-                      </SelectTrigger>
-                      <SelectContent
-                        sideOffset={8}
-                        className={cn(adsManrope.className, uploadSelectContentClassName)}
-                      >
-                        <SelectItem className={uploadSelectItemClassName} value="__none__">No podcast</SelectItem>
-                        {(podcasts ?? []).map((podcast) => (
-                          <SelectItem className={uploadSelectItemClassName} key={podcast.id} value={podcast.id}>
-                            {podcast.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-
-                {target === "new-ad" && (
-                  <>
+                  <div className="grid gap-[var(--ads-dialog-upload-grid-gap)] lg:grid-cols-2">
                     <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
-                      <label className={uploadFieldLabelClassName}>Source</label>
+                      <label className={uploadFieldLabelClassName}>Media title</label>
+                      <input
+                        className={uploadInputClassName}
+                        value={assetTitle}
+                        onChange={(event) => setAssetTitle(event.target.value)}
+                        placeholder="Milk & Cancer episode master"
+                      />
+                    </div>
+                    <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
+                      <label className={uploadFieldLabelClassName}>Destination</label>
                       <Select
-                        value={sourceId || undefined}
-                        onValueChange={setSourceId}
+                        value={target}
+                        onValueChange={(value) => setTarget(value as UploadTarget)}
                       >
                         <SelectTrigger className={uploadSelectTriggerClassName}>
-                          <SelectValue placeholder="Select source" />
-                          <div className="ml-3 shrink-0 text-muted-foreground">
+                          <SelectValue />
+                          <div className="pointer-events-none ml-3 shrink-0 text-muted-foreground">
                             <ModalChevronDownIcon className="h-[14px] w-[14px]" />
                           </div>
                         </SelectTrigger>
@@ -522,120 +549,271 @@ export function UploadMediaModal() {
                           sideOffset={8}
                           className={cn(adsManrope.className, uploadSelectContentClassName)}
                         >
-                          {(sources ?? []).map((source) => (
-                            <SelectItem className={uploadSelectItemClassName} key={source.id} value={source.id}>
-                              {source.name}
-                            </SelectItem>
-                          ))}
+                          <SelectItem className={uploadSelectItemClassName} value="new-ad">New ad</SelectItem>
+                          <SelectItem className={uploadSelectItemClassName} value="existing-ad">Existing ad</SelectItem>
+                          <SelectItem className={uploadSelectItemClassName} value="new-episode">New episode</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
-                      <label className={uploadFieldLabelClassName}>Brand</label>
-                      <input
-                        className={uploadInputClassName}
-                        value={brand}
-                        onChange={(event) => setBrand(event.target.value)}
-                        placeholder="Eight Sleep"
-                      />
-                    </div>
-                    <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
-                      <label className={uploadFieldLabelClassName}>Campaign</label>
-                      <input
-                        className={uploadInputClassName}
-                        value={campaign}
-                        onChange={(event) => setCampaign(event.target.value)}
-                        placeholder="Pod 5"
-                      />
-                    </div>
-                  </>
-                )}
 
-                {target === "existing-ad" && (
-                  <div className="space-y-[var(--ads-dialog-upload-field-gap)] lg:col-span-2">
-                    <label className={uploadFieldLabelClassName}>Existing ad</label>
-                    <Select
-                      value={existingAdId || undefined}
-                      onValueChange={setExistingAdId}
-                    >
-                      <SelectTrigger className={uploadSelectTriggerClassName}>
-                        <SelectValue placeholder="Select ad" />
-                        <div className="ml-3 shrink-0 text-muted-foreground">
-                          <ModalChevronDownIcon className="h-[14px] w-[14px]" />
+                    <div className="space-y-[var(--ads-dialog-upload-field-gap)] lg:col-span-2">
+                      <label className={uploadFieldLabelClassName}>File</label>
+                      <label className="flex min-h-[var(--ads-dialog-upload-control-h)] cursor-pointer items-center justify-between gap-4 rounded-lg border border-border bg-background px-4 py-3 text-left shadow-soft transition-colors hover:bg-surface-subtle focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                        <span className="min-w-0 flex-1">
+                          <span
+                            className={cn(
+                              "block truncate text-[12px] font-semibold leading-4",
+                              selectedFile ? "text-foreground" : "text-muted-foreground",
+                            )}
+                          >
+                            {selectedFile ? selectedFile.name : "Choose a video file to upload"}
+                          </span>
+                          <span className="mt-1 block truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                            {selectedFileMeta}
+                          </span>
+                        </span>
+                        <span className="shrink-0 rounded-full border border-border bg-panel px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground">
+                          {selectedFile ? "Replace file" : "Choose file"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="video/*"
+                          onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-[var(--ads-dialog-upload-field-gap)] lg:col-span-2">
+                      <label className={uploadFieldLabelClassName}>Notes</label>
+                      <textarea
+                        className="min-h-[var(--ads-dialog-upload-textarea-min-h)] w-full rounded-lg border border-border bg-background px-4 py-3 text-[12px] font-semibold leading-4 text-foreground shadow-soft outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                        value={assetDescription}
+                        onChange={(event) => setAssetDescription(event.target.value)}
+                        placeholder="Optional context for this upload"
+                      />
+                    </div>
+
+                    {(target === "new-ad" || target === "new-episode") && (
+                      <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
+                        <label className={uploadFieldLabelClassName}>Podcast</label>
+                        <Select
+                          value={podcastId || undefined}
+                          onValueChange={(value) =>
+                            setPodcastId(value === "__none__" ? "" : value)
+                          }
+                        >
+                          <SelectTrigger className={uploadSelectTriggerClassName}>
+                            <SelectValue placeholder="Select podcast" />
+                            <div className="pointer-events-none ml-3 shrink-0 text-muted-foreground">
+                              <ModalChevronDownIcon className="h-[14px] w-[14px]" />
+                            </div>
+                          </SelectTrigger>
+                          <SelectContent
+                            sideOffset={8}
+                            className={cn(adsManrope.className, uploadSelectContentClassName)}
+                          >
+                            <SelectItem className={uploadSelectItemClassName} value="__none__">No podcast</SelectItem>
+                            {(podcasts ?? []).map((podcast) => (
+                              <SelectItem className={uploadSelectItemClassName} key={podcast.id} value={podcast.id}>
+                                {podcast.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    {target === "new-ad" && (
+                      <>
+                        <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
+                          <label className={uploadFieldLabelClassName}>Source</label>
+                          <Select
+                            value={sourceId || undefined}
+                            onValueChange={setSourceId}
+                          >
+                            <SelectTrigger className={uploadSelectTriggerClassName}>
+                              <SelectValue placeholder="Select source" />
+                              <div className="pointer-events-none ml-3 shrink-0 text-muted-foreground">
+                                <ModalChevronDownIcon className="h-[14px] w-[14px]" />
+                              </div>
+                            </SelectTrigger>
+                            <SelectContent
+                              sideOffset={8}
+                              className={cn(adsManrope.className, uploadSelectContentClassName)}
+                            >
+                              {(sources ?? []).map((source) => (
+                                <SelectItem className={uploadSelectItemClassName} key={source.id} value={source.id}>
+                                  {source.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
-                      </SelectTrigger>
-                      <SelectContent
-                        sideOffset={8}
-                        className={cn(adsManrope.className, uploadSelectContentClassName)}
-                      >
-                        {(adLibrary ?? []).map((ad) => (
-                          <SelectItem className={uploadSelectItemClassName} key={ad.id} value={ad.id}>
-                            {ad.title}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
+                        <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
+                          <label className={uploadFieldLabelClassName}>Brand</label>
+                          <input
+                            className={uploadInputClassName}
+                            value={brand}
+                            onChange={(event) => setBrand(event.target.value)}
+                            placeholder="Eight Sleep"
+                          />
+                        </div>
+                        <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
+                          <label className={uploadFieldLabelClassName}>Campaign</label>
+                          <input
+                            className={uploadInputClassName}
+                            value={campaign}
+                            onChange={(event) => setCampaign(event.target.value)}
+                            placeholder="Pod 5"
+                          />
+                        </div>
+                      </>
+                    )}
 
-                {target === "new-episode" && (
-                  <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
-                    <label className={uploadFieldLabelClassName}>Episode number</label>
-                    <input
-                      className={uploadInputClassName}
-                      inputMode="numeric"
-                      value={episodeNumber}
-                      onChange={(event) => setEpisodeNumber(event.target.value)}
-                      placeholder="506"
+                    {target === "existing-ad" && (
+                      <div className="space-y-[var(--ads-dialog-upload-field-gap)] lg:col-span-2">
+                        <label className={uploadFieldLabelClassName}>Existing ad</label>
+                        <Select
+                          value={existingAdId || undefined}
+                          onValueChange={setExistingAdId}
+                        >
+                          <SelectTrigger className={uploadSelectTriggerClassName}>
+                            <SelectValue placeholder="Select ad" />
+                            <div className="pointer-events-none ml-3 shrink-0 text-muted-foreground">
+                              <ModalChevronDownIcon className="h-[14px] w-[14px]" />
+                            </div>
+                          </SelectTrigger>
+                          <SelectContent
+                            sideOffset={8}
+                            className={cn(adsManrope.className, uploadSelectContentClassName)}
+                          >
+                            {(adLibrary ?? []).map((ad) => (
+                              <SelectItem className={uploadSelectItemClassName} key={ad.id} value={ad.id}>
+                                {ad.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
+                    {target === "new-episode" && (
+                      <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
+                        <label className={uploadFieldLabelClassName}>Episode number</label>
+                        <input
+                          className={uploadInputClassName}
+                          inputMode="numeric"
+                          value={episodeNumber}
+                          onChange={(event) => setEpisodeNumber(event.target.value)}
+                          placeholder="506"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="h-px w-full bg-border" />
+
+                  <div className="flex items-center justify-end gap-[var(--ads-dialog-upload-footer-gap)]">
+                    <Button
+                      variant="softPanel"
+                      size="sm"
+                      className="text-[12px] leading-4"
+                      onClick={closeModal}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="darkPanel"
+                      size="sm"
+                      className="text-[12px] leading-4"
+                      onClick={() => uploadMutation.mutate()}
+                      disabled={isSubmitDisabled}
+                    >
+                      Upload media
+                    </Button>
+                  </div>
+                </>
+              ) : null}
+
+              {uploadView === "progress" ? (
+                <div className="rounded-2xl border border-border bg-panel px-5 py-5 shadow-soft">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        {phaseLabel}
+                      </p>
+                      <p className="mt-2 text-[18px] font-bold leading-6 text-foreground">
+                        {progressHeadline}
+                      </p>
+                    </div>
+                    <p className="text-[28px] font-bold leading-none text-foreground">
+                      {uploadProgressPct}%
+                    </p>
+                  </div>
+                  <div className="mt-5 h-2 overflow-hidden rounded-full bg-surface-subtle">
+                    <div
+                      className="h-full rounded-full bg-foreground transition-[width] duration-300 ease-out"
+                      style={{ width: `${uploadProgressPct}%` }}
                     />
                   </div>
-                )}
-              </div>
-
-              {showStatusCard ? (
-                <div className="rounded-xl border border-border bg-panel px-4 py-3 shadow-soft">
-                  {phaseLabel ? (
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground">
-                      {phaseLabel}
-                    </div>
-                  ) : null}
-                  {uploadMessage ? (
-                    <div className="mt-[var(--ads-dialog-upload-status-gap)] text-[12px] font-semibold leading-4 text-muted-foreground">
-                      {uploadMessage}
-                    </div>
-                  ) : null}
-                  {uploadSummary ? (
-                    <div className="mt-[var(--ads-dialog-upload-status-gap)] grid gap-1 text-[12px] font-semibold leading-4 text-foreground">
-                      <div>Media: {uploadSummary.assetTitle}</div>
-                      <div>Destination: {UPLOAD_TARGET_LABELS[uploadSummary.target]}</div>
-                      {uploadSummary.adId ? <div>Ad: {uploadSummary.adId}</div> : null}
-                      {uploadSummary.episodeId ? <div>Episode: {uploadSummary.episodeId}</div> : null}
-                    </div>
-                  ) : null}
+                  <div className="mt-4 space-y-2 text-[12px] font-semibold leading-4 text-muted-foreground">
+                    <p>{uploadMessage ?? progressSubcopy}</p>
+                    <p>{progressSubcopy}</p>
+                  </div>
                 </div>
               ) : null}
 
-              <div className="h-px w-full bg-border" />
+              {uploadView === "success" && uploadSummary ? (
+                <>
+                  <div className="rounded-2xl border border-success-ring bg-success-soft px-5 py-5 shadow-soft">
+                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-success-ring bg-background text-foreground">
+                      <ModalCheckIcon className="h-5 w-5" />
+                    </div>
+                    <p className="mt-4 text-[18px] font-bold leading-6 text-foreground">
+                      Media uploaded successfully
+                    </p>
+                    <p className="mt-2 text-[12px] font-semibold leading-4 text-muted-foreground">
+                      {getUploadProgressMessage(uploadSummary)}
+                    </p>
+                    <div className="mt-5 grid gap-3 rounded-xl border border-border bg-background px-4 py-4 text-[12px] font-semibold leading-4 text-foreground shadow-soft">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-muted-foreground">Media</span>
+                        <span className="text-right">{uploadSummary.assetTitle}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-muted-foreground">Destination</span>
+                        <span className="text-right">{UPLOAD_TARGET_LABELS[uploadSummary.target]}</span>
+                      </div>
+                      {uploadSummary.recordLabel ? (
+                        <div className="flex items-center justify-between gap-4">
+                          <span className="text-muted-foreground">
+                            {uploadSummary.target === "new-episode" ? "Episode" : "Record"}
+                          </span>
+                          <span className="text-right">{uploadSummary.recordLabel}</span>
+                        </div>
+                      ) : null}
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-muted-foreground">Asset ID</span>
+                        <span className="text-right">{uploadSummary.assetId}</span>
+                      </div>
+                    </div>
+                  </div>
 
-              <div className="flex items-center justify-end gap-[var(--ads-dialog-upload-footer-gap)]">
-                <Button
-                  variant="softPanel"
-                  size="sm"
-                  className="text-[12px] leading-4"
-                  onClick={closeModal}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="darkPanel"
-                  size="sm"
-                  className="text-[12px] leading-4"
-                  onClick={() => uploadMutation.mutate()}
-                  disabled={!selectedFile || !assetTitle || isPending}
-                >
-                  {isPending ? "Uploading..." : "Upload media"}
-                </Button>
-              </div>
+                  <div className="h-px w-full bg-border" />
+
+                  <div className="flex items-center justify-end">
+                    <Button
+                      variant="darkPanel"
+                      size="sm"
+                      className="text-[12px] leading-4"
+                      onClick={closeModal}
+                    >
+                      Close
+                    </Button>
+                  </div>
+                </>
+              ) : null}
             </div>
           </DialogContent>
         )}

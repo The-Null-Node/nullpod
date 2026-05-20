@@ -791,6 +791,67 @@ export class SqliteDataStore implements DataStore {
     return asMarker(created);
   }
 
+  async replaceAdMarkers(episodeId: string, markers: AdMarker[]) {
+    await this.ready();
+    const now = new Date().toISOString();
+    const nextMarkers = markers
+      .slice()
+      .sort((left, right) => left.timeMs - right.timeMs || left.id.localeCompare(right.id));
+    const incomingIds = new Set(nextMarkers.map((marker) => marker.id));
+    const existingRows = db
+      .select()
+      .from(adMarkers)
+      .where(eq(adMarkers.episodeId, episodeId))
+      .all();
+    const existingById = new Map(existingRows.map((row) => [row.id, row]));
+
+    db.transaction((tx) => {
+      for (const existing of existingRows) {
+        if (incomingIds.has(existing.id)) continue;
+
+        tx.delete(adMarkers)
+          .where(eq(adMarkers.id, existing.id))
+          .run();
+      }
+
+      for (const marker of nextMarkers) {
+        const existing = existingById.get(marker.id);
+
+        if (existing) {
+          tx.update(adMarkers)
+            .set({
+              episodeId,
+              kind: marker.kind,
+              timeMs: marker.timeMs,
+              staticAdId: marker.staticAdId ?? null,
+              abAdIdsJson: stringifyJson(marker.abAdIds ?? null),
+              autoPoolTag: marker.autoPoolTag ?? null,
+              updatedAt: now,
+            })
+            .where(eq(adMarkers.id, marker.id))
+            .run();
+          continue;
+        }
+
+        tx.insert(adMarkers)
+          .values({
+            id: marker.id,
+            episodeId,
+            kind: marker.kind,
+            timeMs: marker.timeMs,
+            staticAdId: marker.staticAdId ?? null,
+            abAdIdsJson: stringifyJson(marker.abAdIds ?? null),
+            autoPoolTag: marker.autoPoolTag ?? null,
+            createdAt: marker.createdAt ?? now,
+            updatedAt: marker.updatedAt ?? now,
+          })
+          .run();
+      }
+    });
+
+    return this.getAdMarkers(episodeId);
+  }
+
   async updateAdMarkers(updates: Array<{ id: string; timeMs: number }>) {
     await this.ready();
     const now = new Date().toISOString();

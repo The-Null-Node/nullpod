@@ -120,7 +120,9 @@ export type CreateExportJobInput = {
   status?: ExportJob["status"];
 };
 
-export type UpdateExportJobInput = Partial<Omit<ExportJob, "id" | "episodeId" | "snapshotId">> & {
+export type UpdateExportJobInput = Partial<
+  Omit<ExportJob, "id" | "episodeId" | "snapshotId">
+> & {
   id: string;
 };
 
@@ -137,7 +139,9 @@ export interface DataStore {
   createAd(input: CreateAdInput): Promise<Ad>;
   getAdAssets(): Promise<AdAsset[]>;
   listAdVideoAssetLinks(adId?: string): Promise<AdVideoAssetLink[]>;
-  attachAssetToAd(input: CreateAdVideoAssetLinkInput): Promise<AdVideoAssetLink>;
+  attachAssetToAd(
+    input: CreateAdVideoAssetLinkInput,
+  ): Promise<AdVideoAssetLink>;
   getEpisodes(): Promise<PodcastEpisode[]>;
   getEpisodeById(id: string): Promise<PodcastEpisode | null>;
   createEpisode(input: CreateEpisodeInput): Promise<PodcastEpisode>;
@@ -153,18 +157,36 @@ export interface DataStore {
   saveWaveform(input: WaveformData): Promise<WaveformData>;
   getAdMarkers(episodeId?: string): Promise<AdMarker[]>;
   createAdMarker(input: Omit<AdMarker, "id">): Promise<AdMarker>;
-  updateAdMarkers(updates: Array<{ id: string; timeMs: number }>): Promise<AdMarker[]>;
-  updateAdMarker(id: string, input: Partial<AdMarker>): Promise<AdMarker | null>;
+  replaceAdMarkers(episodeId: string, markers: AdMarker[]): Promise<AdMarker[]>;
+  updateAdMarkers(
+    updates: Array<{ id: string; timeMs: number }>,
+  ): Promise<AdMarker[]>;
+  updateAdMarker(
+    id: string,
+    input: Partial<AdMarker>,
+  ): Promise<AdMarker | null>;
   deleteAdMarker(id: string): Promise<boolean>;
-  createVideoClip(input: Omit<VideoClip, "id" | "createdAt">): Promise<VideoClip>;
-  getEditorSession(episodeId: string, userId: string): Promise<EditorSession | null>;
+  createVideoClip(
+    input: Omit<VideoClip, "id" | "createdAt">,
+  ): Promise<VideoClip>;
+  getEditorSession(
+    episodeId: string,
+    userId: string,
+  ): Promise<EditorSession | null>;
   saveEditorSession(input: SaveEditorSessionInput): Promise<EditorSession>;
   getLatestSnapshot(episodeId: string): Promise<TimelineSnapshot | null>;
   getSnapshotById(id: string): Promise<TimelineSnapshot | null>;
   listTimelineSnapshots(episodeId: string): Promise<TimelineSnapshot[]>;
-  createTimelineSnapshot(input: CreateTimelineSnapshotInput): Promise<TimelineSnapshot>;
+  createTimelineSnapshot(
+    input: CreateTimelineSnapshotInput,
+  ): Promise<TimelineSnapshot>;
   createVideoView(input: CreateVideoViewInput): Promise<VideoView>;
-  updateVideoView(id: string, input: Partial<Omit<VideoView, "id" | "episodeId" | "snapshotId" | "createdAt">>): Promise<VideoView | null>;
+  updateVideoView(
+    id: string,
+    input: Partial<
+      Omit<VideoView, "id" | "episodeId" | "snapshotId" | "createdAt">
+    >,
+  ): Promise<VideoView | null>;
   getVideoViewById(id: string): Promise<VideoView | null>;
   createExportJob(input: CreateExportJobInput): Promise<ExportJob>;
   updateExportJob(input: UpdateExportJobInput): Promise<ExportJob | null>;

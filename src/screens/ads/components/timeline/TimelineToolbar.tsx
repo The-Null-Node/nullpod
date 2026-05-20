@@ -1,4 +1,4 @@
-import { CircleHelp, RotateCw } from "lucide-react";
+import { RotateCcw, RotateCw } from "lucide-react";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import { ZoomMinusIcon, ZoomPlusIcon } from "./TimelineVectorIcons";
 
@@ -8,16 +8,34 @@ type TimelineToolbarProps = {
   setZoom: (value: number) => void;
   undo: () => void;
   redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
 };
 
-export function TimelineToolbar({ currentTime, zoom, setZoom, undo, redo }: TimelineToolbarProps) {
+export function TimelineToolbar({
+  currentTime,
+  zoom,
+  setZoom,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
+}: TimelineToolbarProps) {
   return (
     <div className="mb-[var(--ads-body-leading)] flex flex-wrap items-center justify-between gap-3">
       <div className="flex w-[var(--ads-toolbar-w)] items-center gap-[var(--ads-toolbar-gap)] text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)] text-muted-foreground">
-        <button className="flex items-center gap-2" onClick={undo}>
-          <CircleHelp className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)]" /> Undo
+        <button
+          className="flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={undo}
+          disabled={!canUndo}
+        >
+          <RotateCcw className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)]" /> Undo
         </button>
-        <button className="flex items-center gap-2" onClick={redo}>
+        <button
+          className="flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={redo}
+          disabled={!canRedo}
+        >
           <RotateCw className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)]" /> Redo
         </button>
       </div>

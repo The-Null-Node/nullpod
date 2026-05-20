@@ -170,6 +170,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  replaceMarkers: (episodeId: string, markers: AdMarker[]) =>
+    request<AdMarker[]>("/api/ad-markers", {
+      method: "PUT",
+      body: JSON.stringify({ episodeId, markers }),
+    }),
   updateMarkersBatch: (updates: Array<{ id: string; timeMs: number }>) =>
     request<AdMarker[]>("/api/ad-markers", {
       method: "PATCH",

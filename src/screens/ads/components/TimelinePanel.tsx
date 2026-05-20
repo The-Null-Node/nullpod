@@ -280,6 +280,8 @@ export function TimelinePanel({
   setZoom,
   undo,
   redo,
+  canUndo,
+  canRedo,
   playheadAlignmentToken,
   playhead,
   onSeekToPct,
@@ -305,6 +307,8 @@ export function TimelinePanel({
   setZoom: (value: number) => void;
   undo: () => void;
   redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
   playheadAlignmentToken: number;
   playhead: number;
   onSeekToPct: (playhead: number) => void;
@@ -843,6 +847,8 @@ export function TimelinePanel({
         setZoom={setZoom}
         undo={undo}
         redo={redo}
+        canUndo={canUndo}
+        canRedo={canRedo}
       />
 
       <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-visible">
