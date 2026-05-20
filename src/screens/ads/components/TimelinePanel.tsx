@@ -282,7 +282,10 @@ export function TimelinePanel({
   redo,
   playheadAlignmentToken,
   playhead,
-  setPlayhead,
+  onSeekToPct,
+  onPlayheadScrubStart,
+  onPlayheadScrubMove,
+  onPlayheadScrubEnd,
   mapCompositionMsToSourceMs,
   onSelectMarker,
   renderedMarkers,
@@ -304,7 +307,10 @@ export function TimelinePanel({
   redo: () => void;
   playheadAlignmentToken: number;
   playhead: number;
-  setPlayhead: (playhead: number) => void;
+  onSeekToPct: (playhead: number) => void;
+  onPlayheadScrubStart: (playhead: number) => void;
+  onPlayheadScrubMove: (playhead: number) => void;
+  onPlayheadScrubEnd: (playhead: number) => void;
   mapCompositionMsToSourceMs: (compositionTimeMs: number) => number;
   onSelectMarker: (id: string) => void;
   renderedMarkers: TimelineRenderMarker[];
@@ -320,6 +326,8 @@ export function TimelinePanel({
   const hasAlignedViewportRef = useRef(false);
   const lastAlignmentTokenRef = useRef<number | null>(null);
   const playheadAutoScrollTargetRef = useRef<number | null>(null);
+  const playheadDragClientXRef = useRef<number | null>(null);
+  const playheadDragPctRef = useRef<number | null>(null);
   const dragAutoScrollViewportPxRef = useRef<number | null>(null);
   const autoScrollRafRef = useRef<number | null>(null);
   const [draftPositions, setDraftPositions] = useState<Record<string, number>>(
@@ -495,15 +503,32 @@ export function TimelinePanel({
       trackWidthPx,
     );
 
+  const getPlayheadDragTargetFromClientX = useCallback(
+    (clientX: number) => {
+      const rect = timelineRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) {
+        return null;
+      }
+
+      const pct = clampPct(((clientX - rect.left) / rect.width) * 100);
+      return {
+        clientX,
+        pct,
+        targetPx: TIMELINE_TRACK_CONTENT_INSET_PX + (pct / 100) * trackWidthPx,
+      };
+    },
+    [trackWidthPx],
+  );
+
   const seekFromTimelineClientX = useCallback(
     (clientX: number, rect: DOMRect) => {
       const nextPx = clampPct(
         ((clientX - rect.left - TIMELINE_TRACK_CONTENT_INSET_PX) / trackWidthPx) *
           100,
       );
-      setPlayhead(nextPx);
+      onSeekToPct(nextPx);
     },
-    [setPlayhead, trackWidthPx],
+    [onSeekToPct, trackWidthPx],
   );
 
   const startTimelineSeek = useCallback(
@@ -642,9 +667,28 @@ export function TimelinePanel({
       }
 
       viewport.scrollTo({ left: nextLeft, behavior: "auto" });
+
+      if (playheadTargetPx !== null && playheadDragClientXRef.current !== null) {
+        const dragTarget = getPlayheadDragTargetFromClientX(
+          playheadDragClientXRef.current,
+        );
+
+        if (dragTarget) {
+          playheadAutoScrollTargetRef.current = dragTarget.targetPx;
+          playheadDragPctRef.current = dragTarget.pct;
+          onPlayheadScrubMove(dragTarget.pct);
+        }
+      }
+
       autoScrollRafRef.current = requestAnimationFrame(stepAutoScroll);
     },
-    [shellWidthPx, stopAutoScroll, viewportWidth],
+    [
+      getPlayheadDragTargetFromClientX,
+      onPlayheadScrubMove,
+      shellWidthPx,
+      stopAutoScroll,
+      viewportWidth,
+    ],
   );
 
   const ensureAutoScroll = useCallback(() => {
@@ -669,29 +713,40 @@ export function TimelinePanel({
   useEffect(() => stopAutoScroll, [stopAutoScroll]);
 
   const handlePlayheadDragStart = useCallback(
-    (targetPx: number) => {
+    ({ clientX, pct, targetPx }: { clientX: number; pct: number; targetPx: number }) => {
       isPlayheadDraggingRef.current = true;
+      playheadDragClientXRef.current = clientX;
+      playheadDragPctRef.current = pct;
       playheadAutoScrollTargetRef.current = targetPx;
+      onPlayheadScrubStart(pct);
       ensureAutoScroll();
     },
-    [ensureAutoScroll],
+    [ensureAutoScroll, onPlayheadScrubStart],
   );
 
   const handlePlayheadDragMove = useCallback(
-    (targetPx: number) => {
+    ({ clientX, pct, targetPx }: { clientX: number; pct: number; targetPx: number }) => {
+      playheadDragClientXRef.current = clientX;
+      playheadDragPctRef.current = pct;
       playheadAutoScrollTargetRef.current = targetPx;
+      onPlayheadScrubMove(pct);
       ensureAutoScroll();
     },
-    [ensureAutoScroll],
+    [ensureAutoScroll, onPlayheadScrubMove],
   );
 
   const handlePlayheadDragEnd = useCallback(() => {
     isPlayheadDraggingRef.current = false;
+    playheadDragClientXRef.current = null;
     playheadAutoScrollTargetRef.current = null;
+    if (playheadDragPctRef.current !== null) {
+      onPlayheadScrubEnd(playheadDragPctRef.current);
+    }
+    playheadDragPctRef.current = null;
     if (dragAutoScrollViewportPxRef.current === null) {
       stopAutoScroll();
     }
-  }, [stopAutoScroll]);
+  }, [onPlayheadScrubEnd, stopAutoScroll]);
 
   const handleMarkerInteractionStart = useCallback((markerId: string) => {
     isMarkerInteractingRef.current = true;
@@ -816,7 +871,6 @@ export function TimelinePanel({
               samples={visibleSamples}
               mapCompositionMsToSourceMs={mapCompositionMsToSourceMs}
               adById={adById}
-              setPlayhead={setPlayhead}
               dragSessionStore={dragSessionStore}
               dragViewportPreviewStore={dragViewportPreviewStore}
               rulerDecorationPreviewStore={rulerDecorationPreviewStore}

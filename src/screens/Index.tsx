@@ -132,10 +132,14 @@ export default function Index({ episodeId }: { episodeId: string }) {
   const loggedWaveformAssetIdRef = useRef<string | null>(null);
   const loggedSegmentSignatureRef = useRef<string | null>(null);
   const playbackRafRef = useRef<number | null>(null);
+  const liveScrubRafRef = useRef<number | null>(null);
+  const pendingLiveScrubTimeMsRef = useRef<number | null>(null);
+  const isLiveScrubbingRef = useRef(false);
   const [seekToken, setSeekToken] = useState(0);
   const [markerPreview, setMarkerPreview] = useState<TimelineMarkerPreview | null>(null);
   const [draftPreferredAdSelections, setDraftPreferredAdSelections] = useState<Record<string, string>>({});
   const [abResultAdIds, setAbResultAdIds] = useState<string[]>([]);
+  const [isLiveScrubbing, setIsLiveScrubbing] = useState(false);
 
   useEffect(() => {
     setSelectedEpisodeId(episodeId);
@@ -646,8 +650,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
     1,
   );
 
-  const seekCompositionTimeMs = useMemo(
-    () => (nextTimeMs: number) => {
+  const setPreviewCompositionTimeMs = useCallback(
+    (nextTimeMs: number) => {
       const boundedTimeMs = Math.min(
         Math.max(nextTimeMs, 0),
         Math.max(durationMsForTimeline, 0),
@@ -656,10 +660,94 @@ export default function Index({ episodeId }: { episodeId: string }) {
       if (durationMsForTimeline > 0) {
         setPlayhead((boundedTimeMs / durationMsForTimeline) * 100);
       }
-      setSeekToken((token) => token + 1);
+      return boundedTimeMs;
     },
     [durationMsForTimeline, setPlayhead, setTimeMs],
   );
+
+  const flushQueuedLiveScrubSeek = useCallback(() => {
+    liveScrubRafRef.current = null;
+
+    if (!isLiveScrubbingRef.current || pendingLiveScrubTimeMsRef.current === null) {
+      return;
+    }
+
+    setSeekToken((token) => token + 1);
+  }, []);
+
+  const queueLiveScrubSeek = useCallback(
+    (nextTimeMs: number) => {
+      pendingLiveScrubTimeMsRef.current = setPreviewCompositionTimeMs(nextTimeMs);
+
+      if (liveScrubRafRef.current !== null) {
+        return pendingLiveScrubTimeMsRef.current;
+      }
+
+      liveScrubRafRef.current = window.requestAnimationFrame(flushQueuedLiveScrubSeek);
+      return pendingLiveScrubTimeMsRef.current;
+    },
+    [flushQueuedLiveScrubSeek, setPreviewCompositionTimeMs],
+  );
+
+  const seekCompositionTimeMs = useCallback(
+    (nextTimeMs: number) => {
+      if (liveScrubRafRef.current !== null) {
+        window.cancelAnimationFrame(liveScrubRafRef.current);
+        liveScrubRafRef.current = null;
+      }
+
+      pendingLiveScrubTimeMsRef.current = setPreviewCompositionTimeMs(nextTimeMs);
+      setSeekToken((token) => token + 1);
+      return pendingLiveScrubTimeMsRef.current;
+    },
+    [setPreviewCompositionTimeMs],
+  );
+
+  const startLiveScrub = useCallback(
+    (nextTimeMs: number) => {
+      isLiveScrubbingRef.current = true;
+      setIsLiveScrubbing(true);
+      queueLiveScrubSeek(nextTimeMs);
+    },
+    [queueLiveScrubSeek],
+  );
+
+  const updateLiveScrub = useCallback(
+    (nextTimeMs: number) => {
+      if (!isLiveScrubbingRef.current) {
+        startLiveScrub(nextTimeMs);
+        return;
+      }
+
+      queueLiveScrubSeek(nextTimeMs);
+    },
+    [queueLiveScrubSeek, startLiveScrub],
+  );
+
+  const endLiveScrub = useCallback(
+    (nextTimeMs: number) => {
+      const boundedTimeMs = setPreviewCompositionTimeMs(nextTimeMs);
+
+      if (liveScrubRafRef.current !== null) {
+        window.cancelAnimationFrame(liveScrubRafRef.current);
+        liveScrubRafRef.current = null;
+      }
+
+      pendingLiveScrubTimeMsRef.current = boundedTimeMs;
+      isLiveScrubbingRef.current = false;
+      setIsLiveScrubbing(false);
+      setSeekToken((token) => token + 1);
+    },
+    [setPreviewCompositionTimeMs],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (liveScrubRafRef.current !== null) {
+        window.cancelAnimationFrame(liveScrubRafRef.current);
+      }
+    };
+  }, []);
 
   const hasPreferredAdSelections = Object.keys(draftPreferredAdSelections).length > 0;
 
@@ -1010,23 +1098,56 @@ export default function Index({ episodeId }: { episodeId: string }) {
     });
   };
 
-  const handlePlayheadChange = (pct: number) => {
+  const handlePlayheadSeek = (pct: number) => {
     seekCompositionTimeMs((pct / 100) * durationMsForTimeline);
   };
 
+  const handlePlayheadScrubStart = useCallback(
+    (pct: number) => {
+      startLiveScrub((pct / 100) * durationMsForTimeline);
+    },
+    [durationMsForTimeline, startLiveScrub],
+  );
+
+  const handlePlayheadScrubMove = useCallback(
+    (pct: number) => {
+      updateLiveScrub((pct / 100) * durationMsForTimeline);
+    },
+    [durationMsForTimeline, updateLiveScrub],
+  );
+
+  const handlePlayheadScrubEnd = useCallback(
+    (pct: number) => {
+      endLiveScrub((pct / 100) * durationMsForTimeline);
+    },
+    [durationMsForTimeline, endLiveScrub],
+  );
+
   const handleMediaTimeUpdate = useCallback((mediaTimeMs: number) => {
+    if (isLiveScrubbingRef.current) {
+      return;
+    }
+
+    const nextCompositionTimeMs = activeSegment
+      ? getCompositionTimeFromSegmentSourceTime(activeSegment, mediaTimeMs)
+      : mediaTimeMs;
+
+    if (pendingLiveScrubTimeMsRef.current !== null) {
+      if (Math.abs(nextCompositionTimeMs - pendingLiveScrubTimeMsRef.current) > 60) {
+        return;
+      }
+
+      pendingLiveScrubTimeMsRef.current = null;
+    }
+
     if (!activeSegment) {
-      setTimeMs(mediaTimeMs);
+      setTimeMs(nextCompositionTimeMs);
       if (durationMsForTimeline > 0) {
-        setPlayhead((mediaTimeMs / durationMsForTimeline) * 100);
+        setPlayhead((nextCompositionTimeMs / durationMsForTimeline) * 100);
       }
       return;
     }
 
-    const nextCompositionTimeMs = getCompositionTimeFromSegmentSourceTime(
-      activeSegment,
-      mediaTimeMs,
-    );
     setTimeMs(nextCompositionTimeMs);
     if (durationMsForTimeline > 0) {
       setPlayhead((nextCompositionTimeMs / durationMsForTimeline) * 100);
@@ -1176,6 +1297,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
           currentTimeMs={currentTimeMs}
           durationMs={durationMsForTimeline}
           mediaSourceTimeMs={activeSourceTimeMs}
+          isScrubbing={isLiveScrubbing}
           seekToken={seekToken}
           onMediaTimeUpdate={handleMediaTimeUpdate}
           onSeekToMs={seekCompositionTimeMs}
@@ -1199,7 +1321,10 @@ export default function Index({ episodeId }: { episodeId: string }) {
         redo={redo}
         playheadAlignmentToken={seekToken}
         playhead={playhead}
-        setPlayhead={handlePlayheadChange}
+        onSeekToPct={handlePlayheadSeek}
+        onPlayheadScrubStart={handlePlayheadScrubStart}
+        onPlayheadScrubMove={handlePlayheadScrubMove}
+        onPlayheadScrubEnd={handlePlayheadScrubEnd}
         mapCompositionMsToSourceMs={mapCompositionMsToSourceMs}
         onSelectMarker={setActiveMarkerId}
         adById={adById}

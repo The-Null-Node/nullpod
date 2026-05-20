@@ -26,7 +26,6 @@ type TimelineTrackProps = {
   samples: number[];
   mapCompositionMsToSourceMs: (compositionTimeMs: number) => number;
   adById: TimelineAdMap;
-  setPlayhead: (playhead: number) => void;
   dragSessionStore: TransientStore<TimelineMarkerPreview | null>;
   dragViewportPreviewStore: TransientStore<TimelineDragViewportPreview | null>;
   rulerDecorationPreviewStore: TransientStore<TimelineRulerDecoration | null>;
@@ -47,8 +46,8 @@ type TimelineTrackProps = {
   onSeekPointerUp: () => void;
   onSeekPointerCancel: () => void;
   onSeekPointerCaptureLost: () => void;
-  onPlayheadDragStart: (targetPx: number) => void;
-  onPlayheadDragMove: (targetPx: number) => void;
+  onPlayheadDragStart: (target: { clientX: number; pct: number; targetPx: number }) => void;
+  onPlayheadDragMove: (target: { clientX: number; pct: number; targetPx: number }) => void;
   onPlayheadDragEnd: () => void;
 };
 
@@ -136,7 +135,6 @@ export function TimelineTrack({
   samples,
   mapCompositionMsToSourceMs,
   adById,
-  setPlayhead,
   dragSessionStore,
   dragViewportPreviewStore,
   rulerDecorationPreviewStore,
@@ -230,9 +228,12 @@ export function TimelineTrack({
   const updatePlayheadFromClientX = (clientX: number) => {
     const rect = timelineRef.current?.getBoundingClientRect();
     if (!rect) return null;
-    const next = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
-    setPlayhead(next);
-    return TIMELINE_TRACK_CONTENT_INSET_PX + (next / 100) * widthPx;
+    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    return {
+      clientX,
+      pct,
+      targetPx: TIMELINE_TRACK_CONTENT_INSET_PX + (pct / 100) * widthPx,
+    };
   };
 
   useEffect(() => {
@@ -343,27 +344,30 @@ export function TimelineTrack({
         onPointerDown={(event) => {
           (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
           draggingPlayheadRef.current = true;
-          const targetPx = updatePlayheadFromClientX(event.clientX);
-          if (targetPx !== null) {
-            onPlayheadDragStart(targetPx);
+          const target = updatePlayheadFromClientX(event.clientX);
+          if (target !== null) {
+            onPlayheadDragStart(target);
           }
         }}
         onPointerMove={(event) => {
           if (!draggingPlayheadRef.current) return;
-          const targetPx = updatePlayheadFromClientX(event.clientX);
-          if (targetPx !== null) {
-            onPlayheadDragMove(targetPx);
+          const target = updatePlayheadFromClientX(event.clientX);
+          if (target !== null) {
+            onPlayheadDragMove(target);
           }
         }}
         onPointerUp={() => {
+          if (!draggingPlayheadRef.current) return;
           draggingPlayheadRef.current = false;
           onPlayheadDragEnd();
         }}
         onPointerCancel={() => {
+          if (!draggingPlayheadRef.current) return;
           draggingPlayheadRef.current = false;
           onPlayheadDragEnd();
         }}
         onLostPointerCapture={() => {
+          if (!draggingPlayheadRef.current) return;
           draggingPlayheadRef.current = false;
           onPlayheadDragEnd();
         }}

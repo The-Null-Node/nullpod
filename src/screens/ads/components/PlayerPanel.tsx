@@ -46,6 +46,8 @@ const AUTO_QUALITY_LEVEL = -1;
 const MAX_MANUAL_QUALITY_OPTIONS = 4;
 const HOLD_SKIP_DELAY_MS = 240;
 const HOLD_SKIP_INTERVAL_MS = 160;
+const DEFAULT_SEEK_EPSILON_S = 0.05;
+const LIVE_SCRUB_SEEK_EPSILON_S = 1 / 90;
 
 const formatQualityLabel = (level: QualityLevelShape, index: number) => {
   if (level.height) {
@@ -98,6 +100,7 @@ export function PlayerPanel({
   currentTimeMs,
   durationMs,
   mediaSourceTimeMs,
+  isScrubbing,
   seekToken,
   onMediaTimeUpdate,
   onSeekToMs,
@@ -113,6 +116,7 @@ export function PlayerPanel({
   currentTimeMs: number;
   durationMs: number;
   mediaSourceTimeMs: number;
+  isScrubbing: boolean;
   seekToken: number;
   onMediaTimeUpdate: (v: number) => void;
   onSeekToMs: (v: number) => void;
@@ -126,6 +130,7 @@ export function PlayerPanel({
   const mediaSourceTimeRef = useRef(mediaSourceTimeMs);
   const pendingSeekMsRef = useRef(0);
   const resumeOnCanPlayRef = useRef(false);
+  const scrubWasPausedBeforeRef = useRef<boolean | null>(null);
   const sourceMountInFlightRef = useRef(false);
   const qualitySwitchInFlightRef = useRef(false);
   const holdSkipTimeoutRef = useRef<number | null>(null);
@@ -143,7 +148,7 @@ export function PlayerPanel({
     (
       player: HTMLVideoElement,
       targetTimeMs: number,
-      reason: "prop-sync" | "loadedmetadata" | "canplay",
+      reason: "prop-sync" | "loadedmetadata" | "canplay" | "live-scrub",
     ) => {
       const nextTime = Math.max(targetTimeMs, 0) / 1000;
       pendingSeekMsRef.current = targetTimeMs;
@@ -152,7 +157,12 @@ export function PlayerPanel({
         return;
       }
 
-      if (Math.abs(player.currentTime - nextTime) <= 0.25) {
+      const seekEpsilon =
+        reason === "live-scrub"
+          ? LIVE_SCRUB_SEEK_EPSILON_S
+          : DEFAULT_SEEK_EPSILON_S;
+
+      if (Math.abs(player.currentTime - nextTime) <= seekEpsilon) {
         return;
       }
 
@@ -436,8 +446,43 @@ export function PlayerPanel({
     const player = videoRef.current;
     if (!player || !streamUrl) return;
 
-    applyMediaSeek(player, pendingSeekMsRef.current, "prop-sync");
-  }, [applyMediaSeek, seekToken, segmentId, streamUrl, videoRef]);
+    if (isScrubbing) {
+      if (scrubWasPausedBeforeRef.current === null) {
+        scrubWasPausedBeforeRef.current = player.paused;
+      }
+
+      if (scrubWasPausedBeforeRef.current) {
+        resumeOnCanPlayRef.current = true;
+        void player.play().catch((error) => {
+          console.error("[playback-plan] scrub-audio-preview-failed", {
+            segmentId,
+            streamUrl,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        });
+      }
+
+      return;
+    }
+
+    if (scrubWasPausedBeforeRef.current) {
+      resumeOnCanPlayRef.current = false;
+      player.pause();
+    }
+
+    scrubWasPausedBeforeRef.current = null;
+  }, [isScrubbing, segmentId, streamUrl, videoRef]);
+
+  useEffect(() => {
+    const player = videoRef.current;
+    if (!player || !streamUrl) return;
+
+    applyMediaSeek(
+      player,
+      pendingSeekMsRef.current,
+      isScrubbing ? "live-scrub" : "prop-sync",
+    );
+  }, [applyMediaSeek, isScrubbing, seekToken, segmentId, streamUrl, videoRef]);
 
   useEffect(() => {
     const player = videoRef.current;

@@ -11,6 +11,23 @@ const GRIP_DOT_POSITIONS = [
   [10, 12.6667],
 ] as const;
 
+const MARKER_GRIP_OUTER_OPACITY = 1;
+
+const buildGripRingPath = (
+  cx: number,
+  cy: number,
+  outerRadius: number,
+  innerRadius: number,
+) =>
+  [
+    `M ${cx} ${cy - outerRadius}`,
+    `a ${outerRadius} ${outerRadius} 0 1 0 0 ${outerRadius * 2}`,
+    `a ${outerRadius} ${outerRadius} 0 1 0 0 ${-outerRadius * 2}`,
+    `M ${cx} ${cy - innerRadius}`,
+    `a ${innerRadius} ${innerRadius} 0 1 0 0 ${innerRadius * 2}`,
+    `a ${innerRadius} ${innerRadius} 0 1 0 0 ${-innerRadius * 2}`,
+  ].join(" ");
+
 export function GripVerticalDots({
   className,
   stroke,
@@ -29,10 +46,14 @@ export function GripVerticalDots({
       aria-hidden="true"
     >
       {GRIP_DOT_POSITIONS.map(([cx, cy]) => (
-        <g key={`${cx}-${cy}`}>
-          <circle cx={cx} cy={cy} r="2.1" fill="#18181B" fillOpacity="0.22" />
-          <circle cx={cx} cy={cy} r="1.05" fill={stroke} />
-        </g>
+        <path
+          key={`${cx}-${cy}`}
+          d={buildGripRingPath(cx, cy, 2.1, 1.05)}
+          fill={stroke}
+          fillOpacity={MARKER_GRIP_OUTER_OPACITY}
+          fillRule="evenodd"
+          clipRule="evenodd"
+        />
       ))}
     </svg>
   );
@@ -50,10 +71,13 @@ export function PlayheadGripIcon({ className }: SvgProps) {
       aria-hidden="true"
     >
       {GRIP_DOT_POSITIONS.map(([cx, cy]) => (
-        <g key={`${cx}-${cy}`}>
-          <circle cx={cx} cy={cy} r="2.15" fill="#FAFAFA" fillOpacity="0.34" />
-          <circle cx={cx} cy={cy} r="1.05" fill="#FAFAFA" />
-        </g>
+        <path
+          key={`${cx}-${cy}`}
+          d={buildGripRingPath(cx, cy, 2.15, 1.05)}
+          fill="#FAFAFA"
+          fillRule="evenodd"
+          clipRule="evenodd"
+        />
       ))}
     </svg>
   );
