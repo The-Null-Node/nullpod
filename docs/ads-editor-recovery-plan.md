@@ -465,3 +465,12 @@ Before starting each implementation batch:
 - keep the change scoped to that diff
 - update the diff status here when the batch is complete
 - note any newly discovered dependencies here before moving on
+
+## Active Recovery Checklist
+
+1. Restore the custom player transport icons in `src/screens/ads/components/PlayerPanel.tsx` by reusing `src/screens/ads/components/player/PlayerVectorIcons.tsx` and preserving the recovered HLS quality menu, buffering state, and hold-to-seek behavior.
+2. Rebuild the first A/B picker modal in `src/screens/ads/components/Overlays.tsx` to match Figma node `1:2783`, including the `244px` left pane, `629x129` cards, compact selected rows, and custom modal vectors.
+3. Add dedicated A/B dialog tokens in `src/screens/ads/constants.ts` so the picker and results modals stop inheriting the compressed shared modal geometry.
+4. Implement the second-step randomized A/B results modal for Figma node `1:2115` and move final marker creation or update to that confirm action.
+5. Persist the A/B winner through `preferredAdSelections` in `src/screens/Index.tsx` without changing the timeline marker schema.
+6. Verify `PlayerPanel`, `Overlays`, and `UploadMediaModal` with `eslint`, `tsc`, and live browser checks before touching any other editor systems.

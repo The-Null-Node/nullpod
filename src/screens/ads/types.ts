@@ -18,6 +18,8 @@ export type LibraryAd = {
   meta: string;
   brand: string;
   series: string;
+  createdAt: string;
+  creatorLabel: string;
   image: string;
   selected?: boolean;
 };

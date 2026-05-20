@@ -85,7 +85,9 @@ export const useUiStore = create<UiState>()(
         set((state) => ({
           selectedAbAdIds: state.selectedAbAdIds.includes(adId)
             ? state.selectedAbAdIds.filter((id) => id !== adId)
-            : [...state.selectedAbAdIds, adId],
+            : state.selectedAbAdIds.length >= 2
+              ? state.selectedAbAdIds
+              : [...state.selectedAbAdIds, adId],
         })),
       showAbResults: (markerId) =>
         set({ overlay: "ab-results", activeMarkerId: markerId ?? null }),

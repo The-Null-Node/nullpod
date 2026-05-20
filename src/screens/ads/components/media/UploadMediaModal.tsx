@@ -4,7 +4,12 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -328,12 +333,12 @@ export function UploadMediaModal() {
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)] text-foreground">
+                <DialogTitle className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)] text-foreground">
                   Upload media
-                </h3>
-                <p className="mt-2 text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)] text-muted-foreground">
+                </DialogTitle>
+                <DialogDescription className="mt-2 text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)] text-muted-foreground">
                   Add a new video and decide where it belongs.
-                </p>
+                </DialogDescription>
               </div>
               <button
                 className="text-muted-foreground"

@@ -33,6 +33,12 @@ const PUBLISHED_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
+const LIBRARY_AD_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "2-digit",
+});
+
 const formatPublishedDate = (publishedAt: string | null) => {
   if (!publishedAt) return "Unpublished";
   const parsedDate = new Date(publishedAt);
@@ -40,6 +46,25 @@ const formatPublishedDate = (publishedAt: string | null) => {
     return "Unpublished";
   }
   return PUBLISHED_DATE_FORMATTER.format(parsedDate);
+};
+
+const formatLibraryAdMeta = (createdAt: string, durationMs: number) => {
+  const parsedDate = new Date(createdAt);
+  const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  const durationLabel = `${minutes}m ${seconds}s`;
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return durationLabel;
+  }
+
+  return `${LIBRARY_AD_DATE_FORMATTER.format(parsedDate)} • ${durationLabel}`;
+};
+
+const randomizeAbRanking = (adIds: string[]) => {
+  if (adIds.length < 2) return [...adIds];
+  return Math.random() < 0.5 ? [...adIds] : [adIds[1]!, adIds[0]!];
 };
 
 const getMedianDurationMs = (durations: number[]) => {
@@ -70,6 +95,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
     choosePendingMarkerKind,
     openStaticPicker,
     openAbPicker,
+    showAbResults,
     selectStaticAd,
     toggleAbAd,
     resetMarkerFlow,
@@ -108,6 +134,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
   const playbackRafRef = useRef<number | null>(null);
   const [seekToken, setSeekToken] = useState(0);
   const [markerPreview, setMarkerPreview] = useState<TimelineMarkerPreview | null>(null);
+  const [draftPreferredAdSelections, setDraftPreferredAdSelections] = useState<Record<string, string>>({});
+  const [abResultAdIds, setAbResultAdIds] = useState<string[]>([]);
 
   useEffect(() => {
     setSelectedEpisodeId(episodeId);
@@ -134,7 +162,40 @@ export default function Index({ episodeId }: { episodeId: string }) {
   const waveformData = editorView?.waveform ?? null;
   const playbackPlan = editorView?.playbackPlan ?? null;
   const session = editorView?.session ?? null;
-  const preferredAdSelections = session?.draftState.preferredAdSelections;
+  const sessionPreferredAdSelections = session?.draftState.preferredAdSelections;
+
+  const updateDraftPreferredAdSelection = useCallback(
+    (markerId: string, adId: string | null) => {
+      setDraftPreferredAdSelections((current) => {
+        if (!adId) {
+          if (!(markerId in current)) return current;
+          const next = { ...current };
+          delete next[markerId];
+          return next;
+        }
+
+        if (current[markerId] === adId) {
+          return current;
+        }
+
+        return {
+          ...current,
+          [markerId]: adId,
+        };
+      });
+    },
+    [],
+  );
+
+  const handleCloseOverlays = useCallback(() => {
+    setAbResultAdIds([]);
+    resetMarkerFlow();
+  }, [resetMarkerFlow]);
+
+  const handleRestartAbTest = useCallback(() => {
+    setAbResultAdIds([]);
+    openAbPicker();
+  }, [openAbPicker]);
 
   const basePlaybackPlan = useMemo<PlaybackPlan | null>(() => {
     if (playbackPlan) {
@@ -177,7 +238,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
       selectedVideo,
       markerRows.filter((marker) => marker.id !== markerPreview.markerId),
       adRows,
-      preferredAdSelections,
+      draftPreferredAdSelections,
     );
 
     const compositionTimeMs =
@@ -204,7 +265,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
     basePlaybackPlan,
     markerPreview,
     markerRows,
-    preferredAdSelections,
+    draftPreferredAdSelections,
     selectedEpisodeId,
     selectedVideo,
   ]);
@@ -231,13 +292,13 @@ export default function Index({ episodeId }: { episodeId: string }) {
       selectedVideo,
       previewMarkerRows,
       adRows,
-      preferredAdSelections,
+      draftPreferredAdSelections,
     );
   }, [
     adRows,
     markerPreview,
     markerRows,
-    preferredAdSelections,
+    draftPreferredAdSelections,
     previewMarkerSourceTimeById,
     selectedVideo,
   ]);
@@ -528,10 +589,13 @@ export default function Index({ episodeId }: { episodeId: string }) {
       : null;
     const initialDraftState = {
       markers: markerRows,
-      ...(preferredAdSelections
-        ? { preferredAdSelections }
+      ...(sessionPreferredAdSelections
+        ? { preferredAdSelections: sessionPreferredAdSelections }
         : {}),
     };
+
+    setDraftPreferredAdSelections(sessionPreferredAdSelections ?? {});
+    setAbResultAdIds([]);
 
     hydratePlayback({
       currentTimeMs: initialTimeMs,
@@ -558,7 +622,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
     hydrateTimeline,
     markerRows,
     effectivePlaybackPlan,
-    preferredAdSelections,
+    sessionPreferredAdSelections,
     selectedEpisodeId,
     selectedVideo?.durationMs,
     session,
@@ -597,17 +661,19 @@ export default function Index({ episodeId }: { episodeId: string }) {
     [durationMsForTimeline, setPlayhead, setTimeMs],
   );
 
+  const hasPreferredAdSelections = Object.keys(draftPreferredAdSelections).length > 0;
+
   const sessionPayload = useMemo(() => ({
     playheadMs: Math.max(0, Math.floor(currentTimeMs)),
     zoom,
     timelineScale,
     draftState: {
       markers: markerRows,
-      ...(preferredAdSelections
-        ? { preferredAdSelections }
+      ...(hasPreferredAdSelections
+        ? { preferredAdSelections: draftPreferredAdSelections }
         : {}),
     },
-  }), [currentTimeMs, markerRows, preferredAdSelections, timelineScale, zoom]);
+  }), [currentTimeMs, draftPreferredAdSelections, hasPreferredAdSelections, markerRows, timelineScale, zoom]);
 
   const sessionSignature = useMemo(
     () => JSON.stringify(sessionPayload),
@@ -777,9 +843,11 @@ export default function Index({ episodeId }: { episodeId: string }) {
     return adRows.map((ad) => ({
       id: ad.id,
       title: ad.title,
-      meta: `${Math.floor(ad.durationMs / 1000)}s`,
+      meta: formatLibraryAdMeta(ad.createdAt, ad.durationMs),
       brand: ad.brand,
       series: ad.campaign,
+      createdAt: ad.createdAt,
+      creatorLabel: "Denis Loginoff",
       image: ad.thumbnailUrl || videoFrame.src,
     }));
   }, [adRows]);
@@ -845,7 +913,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
         markers: markerRows,
         adAssets: adRows,
         playbackPlan: basePlaybackPlan,
-        preferredAdSelections,
+        preferredAdSelections: draftPreferredAdSelections,
         updates: compositionUpdates,
       });
       console.log("[playback-plan] marker-batch-commit", {
@@ -878,7 +946,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
               current.mainVideoAsset,
               nextMarkers,
               current.adAssets,
-              current.session?.draftState.preferredAdSelections,
+              draftPreferredAdSelections,
             ),
           };
         },
@@ -897,6 +965,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
   const persistMarkerWithPayload = (
     kind: "auto" | "static" | "a_b",
     options?: { staticAdId?: string; abAdIds?: string[] },
+    preferredAdSelectionId?: string | null,
   ) => {
     const compositionTimeMs = pendingMarkerTimeMs ?? currentTimeMs;
     const payload = {
@@ -912,11 +981,22 @@ export default function Index({ episodeId }: { episodeId: string }) {
       : api.createMarker(payload);
 
     void request.then((createdMarker) => {
+      updateDraftPreferredAdSelection(
+        createdMarker.id,
+        kind === "a_b" ? preferredAdSelectionId ?? options?.abAdIds?.[0] ?? null : null,
+      );
       void invalidateEditorView();
       setActiveMarkerId(createdMarker.id);
-      resetMarkerFlow();
+      handleCloseOverlays();
     });
   };
+
+  const handleConfirmAbSelection = useCallback(() => {
+    if (selectedAbAdIds.length < 2) return;
+    const rankedAdIds = randomizeAbRanking(selectedAbAdIds.slice(0, 2));
+    setAbResultAdIds(rankedAdIds);
+    showAbResults(editingMarkerId ?? undefined);
+  }, [editingMarkerId, selectedAbAdIds, showAbResults]);
 
   const handleEditMarker = (id: string) => {
     const marker = markerRows.find((row) => row.id === id);
@@ -1084,7 +1164,7 @@ export default function Index({ episodeId }: { episodeId: string }) {
           onEditMarker={handleEditMarker}
           onSelectMarker={setActiveMarkerId}
           onOpenCreateMarker={() => openCreateMarker(currentTimeMs)}
-          onAutoPlace={() => persistMarkerWithPayload("auto")}
+          onAutoPlace={() => persistMarkerWithPayload("auto", undefined, null)}
         />
         <PlayerPanel
           videoRef={videoRef}
@@ -1133,13 +1213,14 @@ export default function Index({ episodeId }: { episodeId: string }) {
         selectedCount={selectedAbAdIds.length}
         selectedStaticAdId={selectedStaticAdId}
         selectedAbAdIds={selectedAbAdIds}
+        abResultAdIds={abResultAdIds}
         editingMarkerId={editingMarkerId}
-        onClose={resetMarkerFlow}
+        onClose={handleCloseOverlays}
         pendingMarkerKind={pendingMarkerKind}
         onConfirmCreateMarkerKind={(kind) => {
           choosePendingMarkerKind(kind);
           if (kind === "auto") {
-            persistMarkerWithPayload("auto");
+            persistMarkerWithPayload("auto", undefined, null);
             return;
           }
           if (kind === "static") {
@@ -1152,11 +1233,13 @@ export default function Index({ episodeId }: { episodeId: string }) {
         onToggleAbAd={toggleAbAd}
         onConfirmStatic={() => {
           if (!selectedStaticAdId) return;
-          persistMarkerWithPayload("static", { staticAdId: selectedStaticAdId });
+          persistMarkerWithPayload("static", { staticAdId: selectedStaticAdId }, null);
         }}
+        onConfirmAbSelection={handleConfirmAbSelection}
+        onRestartAbTest={handleRestartAbTest}
         onConfirmAb={() => {
-          if (selectedAbAdIds.length < 2) return;
-          persistMarkerWithPayload("a_b", { abAdIds: selectedAbAdIds });
+          if (abResultAdIds.length < 2) return;
+          persistMarkerWithPayload("a_b", { abAdIds: abResultAdIds }, abResultAdIds[0] ?? null);
         }}
       />
     </div>
