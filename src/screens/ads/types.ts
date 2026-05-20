@@ -101,6 +101,7 @@ export type BaseTimelineMarkerProps = {
   isSelected: boolean;
   isDragged: boolean;
   timelineRef: RefObject<HTMLDivElement | null>;
+  getViewportRect: () => DOMRect | null;
   getScrollLeft: () => number;
   onCommit: (preview: TimelineMarkerPreview) => void;
   onPreviewChange: (preview: TimelineMarkerPreview | null) => void;

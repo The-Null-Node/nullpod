@@ -21,6 +21,7 @@ export function TimelineMarkerFrame({
   isSelected,
   isDragged,
   timelineRef,
+  getViewportRect,
   getScrollLeft,
   onCommit,
   onPreviewChange,
@@ -48,7 +49,6 @@ export function TimelineMarkerFrame({
   const latestPointerViewportPxRef = useRef(0);
   const latestPointerDxRef = useRef(0);
   const blockedStartPctRef = useRef<number | null>(null);
-  const startBodyViewportLeftRef = useRef(0);
   const startBodyViewportTopRef = useRef(0);
   const bodyHeightRef = useRef(0);
 
@@ -100,6 +100,7 @@ export function TimelineMarkerFrame({
     anchorTrail: TimelinePreviewAnchor[],
     pointerViewportPx: number,
     pointerDx: number,
+    trackViewportLeftPx: number,
   ): TimelineMarkerPreview => {
     const rawStartPx = (rawStartPct / 100) * trackWidthPx;
     const resolvedAnchor = anchorTrail.at(-1) ?? null;
@@ -111,7 +112,9 @@ export function TimelineMarkerFrame({
       rawStartPct,
       rawStartPx,
       pointerViewportPx,
-      bodyViewportLeftPx: startBodyViewportLeftRef.current + pointerDx,
+      // Keep the floating preview bounded to the track, even when the pointer
+      // keeps moving past the left or right edges.
+      bodyViewportLeftPx: trackViewportLeftPx + rawStartPx,
       bodyViewportTopPx: startBodyViewportTopRef.current,
       bodyHeightPx: bodyHeightRef.current,
       resolvedStartPct,
@@ -132,11 +135,16 @@ export function TimelineMarkerFrame({
     if (clientX === null || !currentRect) return;
     rectRef.current = currentRect;
 
-    const pointerDx = clientX - startClientXRef.current;
+    const viewportRect = getViewportRect();
+    const boundedClientX = viewportRect
+      ? Math.min(Math.max(clientX, viewportRect.left), viewportRect.right)
+      : clientX;
+
+    const pointerDx = boundedClientX - startClientXRef.current;
     const currentScrollLeft = getScrollLeft();
     const scrollDx = currentScrollLeft - startScrollLeftRef.current;
     const effectiveDx = pointerDx + scrollDx;
-    const pointerViewportPx = clientX - currentRect.left - currentScrollLeft;
+    const pointerViewportPx = boundedClientX - currentRect.left - currentScrollLeft;
     latestPointerViewportPxRef.current = pointerViewportPx;
     latestPointerDxRef.current = pointerDx;
 
@@ -148,6 +156,8 @@ export function TimelineMarkerFrame({
       draggingRef.current = true;
       console.log("[timeline-marker] drag-activated", {
         markerId,
+        rawClientX: clientX,
+        boundedClientX,
         pointerDx,
         scrollDx,
         effectiveDx,
@@ -205,15 +215,19 @@ export function TimelineMarkerFrame({
       latestAnchorTrailRef.current,
       pointerViewportPx,
       pointerDx,
+      currentRect.left,
     );
     const resolvedPreviewDx = preview.resolvedStartPx - startPx;
     x.set(previewDx);
     console.log("[timeline-marker] preview-flush", {
       markerId,
       startClientX: startClientXRef.current,
-      currentClientX: clientX,
+      rawClientX: clientX,
+      boundedClientX,
       startScrollLeft: startScrollLeftRef.current,
       currentScrollLeft,
+      viewportLeftPx: viewportRect?.left ?? null,
+      viewportRightPx: viewportRect?.right ?? null,
       pointerDx,
       scrollDx,
       effectiveDx,
@@ -293,6 +307,7 @@ export function TimelineMarkerFrame({
         latestAnchorTrailRef.current,
         latestPointerViewportPxRef.current,
         latestPointerDxRef.current,
+        rectRef.current?.left ?? 0,
       ),
     );
     onPreviewChange(null);
@@ -323,7 +338,6 @@ export function TimelineMarkerFrame({
         draggingRef.current = false;
         rectRef.current = timelineRef.current?.getBoundingClientRect() ?? null;
         const frameRect = frameRef.current?.getBoundingClientRect();
-        startBodyViewportLeftRef.current = frameRect?.left ?? 0;
         startBodyViewportTopRef.current = frameRect?.top ?? 0;
         bodyHeightRef.current = frameRect?.height ?? 0;
         startClientXRef.current = e.clientX;

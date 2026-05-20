@@ -877,6 +877,7 @@ export function TimelinePanel({
               samples={visibleSamples}
               mapCompositionMsToSourceMs={mapCompositionMsToSourceMs}
               adById={adById}
+              getViewportRect={() => viewportRef.current?.getBoundingClientRect() ?? null}
               dragSessionStore={dragSessionStore}
               dragViewportPreviewStore={dragViewportPreviewStore}
               rulerDecorationPreviewStore={rulerDecorationPreviewStore}

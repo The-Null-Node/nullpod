@@ -26,6 +26,7 @@ type TimelineTrackProps = {
   samples: number[];
   mapCompositionMsToSourceMs: (compositionTimeMs: number) => number;
   adById: TimelineAdMap;
+  getViewportRect: () => DOMRect | null;
   dragSessionStore: TransientStore<TimelineMarkerPreview | null>;
   dragViewportPreviewStore: TransientStore<TimelineDragViewportPreview | null>;
   rulerDecorationPreviewStore: TransientStore<TimelineRulerDecoration | null>;
@@ -135,6 +136,7 @@ export function TimelineTrack({
   samples,
   mapCompositionMsToSourceMs,
   adById,
+  getViewportRect,
   dragSessionStore,
   dragViewportPreviewStore,
   rulerDecorationPreviewStore,
@@ -289,6 +291,7 @@ export function TimelineTrack({
               isSelected: marker.isSelected,
               isDragged: dragPreview?.markerId === marker.id,
               timelineRef,
+              getViewportRect,
               getScrollLeft,
               onCommit: onMarkerCommit,
               onPreviewChange: (preview: TimelineMarkerPreview | null) => {
