@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dataStore } from "@/lib/server/services";
-import { AdMarker, MarkerKind } from "@/types/domain";
+import { MarkerKind } from "@/types/domain";
 
 export const runtime = "nodejs";
 
@@ -21,16 +21,6 @@ export async function POST(request: NextRequest) {
 
   const marker = await dataStore.createAdMarker(body);
   return NextResponse.json(marker, { status: 201 });
-}
-
-export async function PUT(request: NextRequest) {
-  const body = (await request.json()) as {
-    episodeId: string;
-    markers: AdMarker[];
-  };
-
-  const markers = await dataStore.replaceAdMarkers(body.episodeId, body.markers);
-  return NextResponse.json(markers);
 }
 
 export async function PATCH(request: NextRequest) {

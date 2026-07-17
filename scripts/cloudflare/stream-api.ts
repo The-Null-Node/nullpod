@@ -72,10 +72,14 @@ export const normalizeStreamVideo = (
     durationMs: Math.max(0, Math.round((video.duration ?? 0) * 1000)),
     playbackHlsUrl:
       video.playback?.hls ??
-      (streamBaseUrl && video.readyToStream ? `${streamBaseUrl}/manifest/video.m3u8` : null),
+      (streamBaseUrl && video.readyToStream
+        ? `${streamBaseUrl}/manifest/video.m3u8`
+        : null),
     playbackDashUrl:
       video.playback?.dash ??
-      (streamBaseUrl && video.readyToStream ? `${streamBaseUrl}/manifest/video.mpd` : null),
+      (streamBaseUrl && video.readyToStream
+        ? `${streamBaseUrl}/manifest/video.mpd`
+        : null),
     previewUrl,
     thumbnailUrl,
     readyToStream: Boolean(video.readyToStream),
@@ -92,7 +96,9 @@ export const loadSeedMap = async (mapPath: string) => {
   const payload = JSON.parse(contents) as StreamSeedMap;
 
   if (!payload.assets || typeof payload.assets !== "object") {
-    throw new Error(`Seed map at ${resolvedPath} must include an assets object`);
+    throw new Error(
+      `Seed map at ${resolvedPath} must include an assets object`,
+    );
   }
 
   return {
@@ -105,7 +111,8 @@ export const resolveAccountId = (
   override?: string | null,
   fallback?: string | null,
 ) => {
-  const accountId = override || fallback || getLocalConfigValue("CLOUDFLARE_ACCOUNT_ID") || "";
+  const accountId =
+    override || fallback || getLocalConfigValue("CLOUDFLARE_ACCOUNT_ID") || "";
   if (!accountId) {
     throw new Error(
       "Cloudflare account ID is required. Provide it via --account-id, the mapping file, or CLOUDFLARE_ACCOUNT_ID.",
@@ -131,15 +138,18 @@ export const createStreamBindingClient = async (accountId: string) => {
   const previousAccountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   process.env.CLOUDFLARE_ACCOUNT_ID = accountId;
 
-  const worker = await unstable_dev("scripts/cloudflare/stream-binding-worker.ts", {
-    config: "scripts/cloudflare/wrangler.stream.jsonc",
-    logLevel: "error",
-    experimental: {
-      disableExperimentalWarning: true,
-      showInteractiveDevSession: false,
-      watch: false,
+  const worker = await unstable_dev(
+    "scripts/cloudflare/stream-binding-worker.ts",
+    {
+      config: "scripts/cloudflare/wrangler.stream.jsonc",
+      logLevel: "error",
+      experimental: {
+        disableExperimentalWarning: true,
+        showInteractiveDevSession: false,
+        watch: false,
+      },
     },
-  });
+  );
 
   return {
     request: async <T>(
@@ -160,7 +170,9 @@ export const createStreamBindingClient = async (accountId: string) => {
       );
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(errorText || `Stream binding request failed with ${response.status}`);
+        throw new Error(
+          errorText || `Stream binding request failed with ${response.status}`,
+        );
       }
 
       return (await response.json()) as T;

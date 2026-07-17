@@ -12,7 +12,6 @@ import {
   getPlaybackSegmentAtTime,
   getPlaybackSegmentLocalTimeMs,
   getPlaybackSegmentSourceTimeMs,
-  resolveMarkerCompositionStartsToSourceTimes,
   getSourceTimeFromCompositionTime,
 } from "@/lib/playback-plan";
 import { usePlaybackStore } from "@/stores/use-playback-store";
@@ -25,146 +24,12 @@ import { Overlays } from "@/screens/ads/components/Overlays";
 import { PlayerPanel } from "@/screens/ads/components/PlayerPanel";
 import { TimelinePanel } from "@/screens/ads/components/TimelinePanel";
 import type { LibraryAd, Marker, TimelineAdMap, TimelineMarkerPreview, TimelineRenderMarker } from "@/screens/ads/types";
-import type { AdMarker, AdsEditorView, PlaybackPlan, TimelineHistoryEntry, TimelineSnapshotState } from "@/types/domain";
-
-const MAX_EDITOR_HISTORY_ENTRIES = 5;
-
-type EditorHistoryState = {
-  markers: AdMarker[];
-  preferredAdSelections: Record<string, string>;
-  activeMarkerId: string | null;
-};
-
-type EditorDraftState = EditorHistoryState & {
-  undoStack: EditorHistoryState[];
-  redoStack: EditorHistoryState[];
-};
-
-const cloneMarker = (marker: AdMarker): AdMarker => ({
-  ...marker,
-  ...(marker.abAdIds ? { abAdIds: [...marker.abAdIds] } : {}),
-});
-
-const cloneMarkers = (markers: AdMarker[]) => markers.map(cloneMarker);
-
-const normalizePreferredAdSelections = (
-  preferredAdSelections?: Record<string, string> | null,
-) => ({ ...(preferredAdSelections ?? {}) });
-
-const sortMarkers = (markers: AdMarker[]) =>
-  cloneMarkers(markers).sort(
-    (left, right) => left.timeMs - right.timeMs || left.id.localeCompare(right.id),
-  );
-
-const normalizeActiveMarkerId = (
-  activeMarkerId: string | null | undefined,
-  markers: AdMarker[],
-) =>
-  activeMarkerId && markers.some((marker) => marker.id === activeMarkerId)
-    ? activeMarkerId
-    : null;
-
-const capHistoryStack = (entries: EditorHistoryState[]) =>
-  entries.slice(-MAX_EDITOR_HISTORY_ENTRIES);
-
-const prunePreferredAdSelections = (
-  preferredAdSelections: Record<string, string>,
-  markers: AdMarker[],
-) => {
-  const markerIds = new Set(markers.map((marker) => marker.id));
-  return Object.fromEntries(
-    Object.entries(preferredAdSelections).filter(([markerId]) => markerIds.has(markerId)),
-  );
-};
-
-const cloneHistoryEntry = (entry: EditorHistoryState): EditorHistoryState => ({
-  markers: sortMarkers(entry.markers),
-  preferredAdSelections: normalizePreferredAdSelections(
-    entry.preferredAdSelections,
-  ),
-  activeMarkerId: normalizeActiveMarkerId(entry.activeMarkerId, entry.markers),
-});
-
-const normalizeHistoryEntry = (
-  entry?: TimelineHistoryEntry | null,
-): EditorHistoryState =>
-  cloneHistoryEntry({
-    markers: entry?.markers ?? [],
-    preferredAdSelections: normalizePreferredAdSelections(
-      entry?.preferredAdSelections,
-    ),
-    activeMarkerId: entry?.activeMarkerId ?? null,
-  });
-
-const normalizeHistoryStack = (stack?: TimelineHistoryEntry[] | null) =>
-  capHistoryStack((stack ?? []).map(normalizeHistoryEntry));
-
-const buildEditorDraftState = ({
-  markers,
-  preferredAdSelections,
-  activeMarkerId,
-  undoStack,
-  redoStack,
-}: {
-  markers: AdMarker[];
-  preferredAdSelections?: Record<string, string> | null;
-  activeMarkerId?: string | null;
-  undoStack?: EditorHistoryState[];
-  redoStack?: EditorHistoryState[];
-}): EditorDraftState => {
-  const sortedMarkers = sortMarkers(markers);
-  const nextPreferredAdSelections = prunePreferredAdSelections(
-    normalizePreferredAdSelections(preferredAdSelections),
-    sortedMarkers,
-  );
-
-  return {
-    markers: sortedMarkers,
-    preferredAdSelections: nextPreferredAdSelections,
-    activeMarkerId: normalizeActiveMarkerId(activeMarkerId, sortedMarkers),
-    undoStack: capHistoryStack((undoStack ?? []).map(cloneHistoryEntry)),
-    redoStack: capHistoryStack((redoStack ?? []).map(cloneHistoryEntry)),
-  };
-};
-
-const withSerializedPreferredSelections = (
-  preferredAdSelections: Record<string, string>,
-) =>
-  Object.keys(preferredAdSelections).length > 0
-    ? { preferredAdSelections: normalizePreferredAdSelections(preferredAdSelections) }
-    : {};
-
-const serializeHistoryEntry = (
-  entry: EditorHistoryState,
-): TimelineHistoryEntry => ({
-  markers: cloneMarkers(entry.markers),
-  ...withSerializedPreferredSelections(entry.preferredAdSelections),
-  ...(entry.activeMarkerId ? { activeMarkerId: entry.activeMarkerId } : {}),
-});
-
-const serializeDraftState = (
-  draftState: EditorDraftState,
-): TimelineSnapshotState => ({
-  markers: cloneMarkers(draftState.markers),
-  ...withSerializedPreferredSelections(draftState.preferredAdSelections),
-  ...(draftState.undoStack.length > 0
-    ? { undoStack: draftState.undoStack.map(serializeHistoryEntry) }
-    : {}),
-  ...(draftState.redoStack.length > 0
-    ? { redoStack: draftState.redoStack.map(serializeHistoryEntry) }
-    : {}),
-});
+import type { AdsEditorView, PlaybackPlan } from "@/types/domain";
 
 const PUBLISHED_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "long",
   year: "numeric",
-});
-
-const LIBRARY_AD_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "2-digit",
 });
 
 const formatPublishedDate = (publishedAt: string | null) => {
@@ -174,25 +39,6 @@ const formatPublishedDate = (publishedAt: string | null) => {
     return "Unpublished";
   }
   return PUBLISHED_DATE_FORMATTER.format(parsedDate);
-};
-
-const formatLibraryAdMeta = (createdAt: string, durationMs: number) => {
-  const parsedDate = new Date(createdAt);
-  const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = String(totalSeconds % 60).padStart(2, "0");
-  const durationLabel = `${minutes}m ${seconds}s`;
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return durationLabel;
-  }
-
-  return `${LIBRARY_AD_DATE_FORMATTER.format(parsedDate)} • ${durationLabel}`;
-};
-
-const randomizeAbRanking = (adIds: string[]) => {
-  if (adIds.length < 2) return [...adIds];
-  return Math.random() < 0.5 ? [...adIds] : [adIds[1]!, adIds[0]!];
 };
 
 const getMedianDurationMs = (durations: number[]) => {
@@ -223,7 +69,6 @@ export default function Index({ episodeId }: { episodeId: string }) {
     choosePendingMarkerKind,
     openStaticPicker,
     openAbPicker,
-    showAbResults,
     selectStaticAd,
     toggleAbAd,
     resetMarkerFlow,
@@ -236,6 +81,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
     zoom,
     timelineScale,
     setZoom,
+    undo,
+    redo,
     playhead,
     setPlayhead,
     hydrateTimeline,
@@ -258,31 +105,17 @@ export default function Index({ episodeId }: { episodeId: string }) {
   const loggedWaveformAssetIdRef = useRef<string | null>(null);
   const loggedSegmentSignatureRef = useRef<string | null>(null);
   const playbackRafRef = useRef<number | null>(null);
-  const liveScrubRafRef = useRef<number | null>(null);
-  const pendingLiveScrubTimeMsRef = useRef<number | null>(null);
-  const isLiveScrubbingRef = useRef(false);
-  const isPersistingEditorDraftRef = useRef(false);
   const [seekToken, setSeekToken] = useState(0);
-  const [draftMarkers, setDraftMarkers] = useState<AdMarker[] | null>(null);
   const [markerPreview, setMarkerPreview] = useState<TimelineMarkerPreview | null>(null);
-  const [draftPreferredAdSelections, setDraftPreferredAdSelections] = useState<Record<string, string>>({});
-  const [editorUndoStack, setEditorUndoStack] = useState<EditorHistoryState[]>([]);
-  const [editorRedoStack, setEditorRedoStack] = useState<EditorHistoryState[]>([]);
-  const [abResultAdIds, setAbResultAdIds] = useState<string[]>([]);
-  const [isLiveScrubbing, setIsLiveScrubbing] = useState(false);
-  const [isPersistingEditorDraft, setIsPersistingEditorDraft] = useState(false);
 
   useEffect(() => {
     setSelectedEpisodeId(episodeId);
   }, [episodeId, setSelectedEpisodeId]);
 
-  const invalidateEditorView = useCallback(
-    () =>
-      queryClient.invalidateQueries({
-        queryKey: ["editor-view", selectedEpisodeId],
-      }),
-    [queryClient, selectedEpisodeId],
-  );
+  const invalidateEditorView = () =>
+    queryClient.invalidateQueries({
+      queryKey: ["editor-view", selectedEpisodeId],
+    });
 
   const {
     data: editorView,
@@ -295,136 +128,12 @@ export default function Index({ episodeId }: { episodeId: string }) {
 
   const selectedEpisode = editorView?.episode ?? null;
   const selectedVideo = editorView?.mainVideoAsset ?? null;
-  const serverMarkerRows = useMemo(() => editorView?.markers ?? [], [editorView?.markers]);
-  const markerRows = draftMarkers ?? serverMarkerRows;
+  const markerRows = useMemo(() => editorView?.markers ?? [], [editorView?.markers]);
   const adRows = useMemo(() => editorView?.adAssets ?? [], [editorView?.adAssets]);
   const waveformData = editorView?.waveform ?? null;
   const playbackPlan = editorView?.playbackPlan ?? null;
   const session = editorView?.session ?? null;
-  const sessionPreferredAdSelections = session?.draftState.preferredAdSelections;
-  const sessionUndoStack = session?.draftState.undoStack;
-  const sessionRedoStack = session?.draftState.redoStack;
-
-  const handleCloseOverlays = useCallback(() => {
-    setAbResultAdIds([]);
-    resetMarkerFlow();
-  }, [resetMarkerFlow]);
-
-  const handleRestartAbTest = useCallback(() => {
-    setAbResultAdIds([]);
-    openAbPicker();
-  }, [openAbPicker]);
-
-  const applyEditorDraftState = useCallback(
-    (nextState: EditorDraftState) => {
-      setDraftMarkers(cloneMarkers(nextState.markers));
-      setDraftPreferredAdSelections(
-        normalizePreferredAdSelections(nextState.preferredAdSelections),
-      );
-      setEditorUndoStack(capHistoryStack(nextState.undoStack.map(cloneHistoryEntry)));
-      setEditorRedoStack(capHistoryStack(nextState.redoStack.map(cloneHistoryEntry)));
-      setActiveMarkerId(nextState.activeMarkerId);
-    },
-    [setActiveMarkerId],
-  );
-
-  const editorDraftState = useMemo(
-    () =>
-      buildEditorDraftState({
-        markers: markerRows,
-        preferredAdSelections: draftPreferredAdSelections,
-        activeMarkerId,
-        undoStack: editorUndoStack,
-        redoStack: editorRedoStack,
-      }),
-    [
-      activeMarkerId,
-      draftPreferredAdSelections,
-      editorRedoStack,
-      editorUndoStack,
-      markerRows,
-    ],
-  );
-
-  const buildSessionPayloadFromState = useCallback(
-    (
-      state: EditorDraftState,
-      overrides?: {
-        playheadMs?: number;
-        zoom?: number;
-        timelineScale?: number;
-      },
-    ) => ({
-      playheadMs:
-        overrides?.playheadMs ?? Math.max(0, Math.floor(currentTimeMs)),
-      zoom: overrides?.zoom ?? zoom,
-      timelineScale: overrides?.timelineScale ?? timelineScale,
-      draftState: serializeDraftState(state),
-    }),
-    [currentTimeMs, timelineScale, zoom],
-  );
-
-  const persistEditorDraftState = useCallback(
-    async (
-      nextState: EditorDraftState,
-      options?: { onPersisted?: () => void },
-    ) => {
-      if (isPersistingEditorDraftRef.current) {
-        return;
-      }
-
-      const previousState = editorDraftState;
-      isPersistingEditorDraftRef.current = true;
-      setIsPersistingEditorDraft(true);
-      applyEditorDraftState(nextState);
-
-      try {
-        const persistedMarkers = await api.replaceMarkers(
-          selectedEpisodeId,
-          nextState.markers,
-        );
-        const persistedState = buildEditorDraftState({
-          ...nextState,
-          markers: persistedMarkers,
-        });
-        applyEditorDraftState(persistedState);
-
-        const sessionPayload = buildSessionPayloadFromState(persistedState);
-
-        try {
-          await api.saveEditorSession(selectedEpisodeId, sessionPayload);
-          lastSavedSessionSignatureRef.current = JSON.stringify(sessionPayload);
-        } catch (sessionError) {
-          console.error("[timeline-history] save-session-failed", {
-            episodeId: selectedEpisodeId,
-            message:
-              sessionError instanceof Error
-                ? sessionError.message
-                : String(sessionError),
-          });
-        }
-
-        void invalidateEditorView();
-        options?.onPersisted?.();
-      } catch (error) {
-        applyEditorDraftState(previousState);
-        console.error("[timeline-history] replace-markers-failed", {
-          episodeId: selectedEpisodeId,
-          message: error instanceof Error ? error.message : String(error),
-        });
-      } finally {
-        isPersistingEditorDraftRef.current = false;
-        setIsPersistingEditorDraft(false);
-      }
-    },
-    [
-      applyEditorDraftState,
-      buildSessionPayloadFromState,
-      editorDraftState,
-      invalidateEditorView,
-      selectedEpisodeId,
-    ],
-  );
+  const preferredAdSelections = session?.draftState.preferredAdSelections;
 
   const basePlaybackPlan = useMemo<PlaybackPlan | null>(() => {
     if (playbackPlan) {
@@ -458,21 +167,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
     };
   }, [playbackPlan, selectedVideo]);
 
-  const effectivePlaybackPlan = useMemo<PlaybackPlan | null>(() => {
-    if (!selectedVideo) {
-      return basePlaybackPlan;
-    }
-
-    return buildPlaybackPlanForMarkers(
-      selectedVideo,
-      markerRows,
-      adRows,
-      draftPreferredAdSelections,
-    );
-  }, [adRows, basePlaybackPlan, draftPreferredAdSelections, markerRows, selectedVideo]);
-
   const previewMarkerSourceTimeById = useMemo(() => {
-    if (!markerPreview || !effectivePlaybackPlan || !selectedVideo) {
+    if (!markerPreview || !basePlaybackPlan || !selectedVideo) {
       return null;
     }
 
@@ -480,12 +176,11 @@ export default function Index({ episodeId }: { episodeId: string }) {
       selectedVideo,
       markerRows.filter((marker) => marker.id !== markerPreview.markerId),
       adRows,
-      draftPreferredAdSelections,
+      preferredAdSelections,
     );
 
     const compositionTimeMs =
-      (markerPreview.resolvedStartPct / 100) *
-      Math.max(effectivePlaybackPlan.composedDurationMs, 1);
+      (markerPreview.rawStartPct / 100) * Math.max(basePlaybackPlan.composedDurationMs, 1);
     const previewSourceTimeMs = Math.floor(
       getSourceTimeFromCompositionTime(previewLookupPlan, compositionTimeMs),
     );
@@ -504,46 +199,45 @@ export default function Index({ episodeId }: { episodeId: string }) {
     };
   }, [
     adRows,
-    effectivePlaybackPlan,
+    basePlaybackPlan,
     markerPreview,
     markerRows,
-    draftPreferredAdSelections,
+    preferredAdSelections,
     selectedEpisodeId,
     selectedVideo,
   ]);
 
-  const previewPlaybackPlan = useMemo<PlaybackPlan | null>(() => {
+  const previewMarkerRows = useMemo(
+    () =>
+      !previewMarkerSourceTimeById
+        ? markerRows
+        : markerRows.map((marker) =>
+            previewMarkerSourceTimeById[marker.id] === undefined
+              ? marker
+              : {
+                  ...marker,
+                  timeMs: previewMarkerSourceTimeById[marker.id],
+                },
+          ),
+    [markerRows, previewMarkerSourceTimeById],
+  );
+
+  const effectivePlaybackPlan = useMemo<PlaybackPlan | null>(() => {
     if (!selectedVideo) {
-      return null;
+      return basePlaybackPlan;
     }
 
     if (!markerPreview) {
-      return null;
+      return basePlaybackPlan;
     }
-
-    const previewMarkerRows = markerRows.map((marker) =>
-      previewMarkerSourceTimeById?.[marker.id] === undefined
-        ? marker
-        : {
-            ...marker,
-            timeMs: previewMarkerSourceTimeById[marker.id],
-          },
-    );
 
     return buildPlaybackPlanForMarkers(
       selectedVideo,
       previewMarkerRows,
       adRows,
-      draftPreferredAdSelections,
+      preferredAdSelections,
     );
-  }, [
-    adRows,
-    markerPreview,
-    markerRows,
-    draftPreferredAdSelections,
-    previewMarkerSourceTimeById,
-    selectedVideo,
-  ]);
+  }, [adRows, basePlaybackPlan, markerPreview, preferredAdSelections, previewMarkerRows, selectedVideo]);
 
   const markerCompositionStartById = useMemo(
     () =>
@@ -582,31 +276,33 @@ export default function Index({ episodeId }: { episodeId: string }) {
   );
 
   useEffect(() => {
-    if (!markerPreview || !previewPlaybackPlan) {
+    if (!markerPreview || !effectivePlaybackPlan) {
       return;
     }
 
     const previewActiveSegment = getPlaybackSegmentAtTime(
-      previewPlaybackPlan,
+      effectivePlaybackPlan,
       currentTimeMs,
     );
     const baseActiveSegment = basePlaybackPlan
       ? getPlaybackSegmentAtTime(basePlaybackPlan, currentTimeMs)
       : null;
+    const previewMarker = previewMarkerRows.find(
+      (marker) => marker.id === markerPreview.markerId,
+    );
 
     console.log("[playback-plan] preview-active", {
       episodeId: selectedEpisodeId,
       markerId: markerPreview.markerId,
       rawStartPct: markerPreview.rawStartPct,
-      composedDurationMs: previewPlaybackPlan.composedDurationMs,
-      previewMarkerSourceTimeMs:
-        previewMarkerSourceTimeById?.[markerPreview.markerId] ?? null,
+      composedDurationMs: effectivePlaybackPlan.composedDurationMs,
+      previewMarkerSourceTimeMs: previewMarker?.timeMs ?? null,
       previewMarkerBaseCompositionMs:
         baseMarkerCompositionStartById[markerPreview.markerId] ?? null,
       previewMarkerEffectiveCompositionMs:
         markerCompositionStartById[markerPreview.markerId] ?? null,
       basePlanComposedDurationMs: basePlaybackPlan?.composedDurationMs ?? null,
-      previewPlanComposedDurationMs: previewPlaybackPlan.composedDurationMs,
+      previewPlanComposedDurationMs: effectivePlaybackPlan.composedDurationMs,
       baseActiveSegment: baseActiveSegment
         ? {
             id: baseActiveSegment.id,
@@ -630,10 +326,10 @@ export default function Index({ episodeId }: { episodeId: string }) {
     baseMarkerCompositionStartById,
     basePlaybackPlan,
     currentTimeMs,
+    effectivePlaybackPlan,
     markerCompositionStartById,
     markerPreview,
-    previewMarkerSourceTimeById,
-    previewPlaybackPlan,
+    previewMarkerRows,
     selectedEpisodeId,
   ]);
 
@@ -827,19 +523,12 @@ export default function Index({ episodeId }: { episodeId: string }) {
     const initialSegment = effectivePlaybackPlan
       ? getPlaybackSegmentAtTime(effectivePlaybackPlan, initialTimeMs)
       : null;
-    const initialEditorDraftState = buildEditorDraftState({
-      markers:
-        session?.draftState.markers.length
-          ? session.draftState.markers
-          : serverMarkerRows,
-      preferredAdSelections: sessionPreferredAdSelections,
-      activeMarkerId: null,
-      undoStack: normalizeHistoryStack(sessionUndoStack),
-      redoStack: normalizeHistoryStack(sessionRedoStack),
-    });
-
-    applyEditorDraftState(initialEditorDraftState);
-    setAbResultAdIds([]);
+    const initialDraftState = {
+      markers: markerRows,
+      ...(preferredAdSelections
+        ? { preferredAdSelections }
+        : {}),
+    };
 
     hydratePlayback({
       currentTimeMs: initialTimeMs,
@@ -853,26 +542,20 @@ export default function Index({ episodeId }: { episodeId: string }) {
       playhead: initialPlayhead,
       timelineScale: initialTimelineScale,
     });
-    lastSavedSessionSignatureRef.current = JSON.stringify(
-      buildSessionPayloadFromState(initialEditorDraftState, {
-        playheadMs: initialTimeMs,
-        zoom: initialZoom,
-        timelineScale: initialTimelineScale,
-      }),
-    );
+    lastSavedSessionSignatureRef.current = JSON.stringify({
+      playheadMs: initialTimeMs,
+      zoom: initialZoom,
+      timelineScale: initialTimelineScale,
+      draftState: initialDraftState,
+    });
     hydratedEpisodeIdRef.current = selectedEpisodeId;
   }, [
-    applyEditorDraftState,
-    buildSessionPayloadFromState,
     editorView,
     hydratePlayback,
     hydrateTimeline,
     markerRows,
     effectivePlaybackPlan,
-    serverMarkerRows,
-    sessionRedoStack,
-    sessionUndoStack,
-    sessionPreferredAdSelections,
+    preferredAdSelections,
     selectedEpisodeId,
     selectedVideo?.durationMs,
     session,
@@ -896,8 +579,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
     1,
   );
 
-  const setPreviewCompositionTimeMs = useCallback(
-    (nextTimeMs: number) => {
+  const seekCompositionTimeMs = useMemo(
+    () => (nextTimeMs: number) => {
       const boundedTimeMs = Math.min(
         Math.max(nextTimeMs, 0),
         Math.max(durationMsForTimeline, 0),
@@ -906,99 +589,22 @@ export default function Index({ episodeId }: { episodeId: string }) {
       if (durationMsForTimeline > 0) {
         setPlayhead((boundedTimeMs / durationMsForTimeline) * 100);
       }
-      return boundedTimeMs;
+      setSeekToken((token) => token + 1);
     },
     [durationMsForTimeline, setPlayhead, setTimeMs],
   );
 
-  const flushQueuedLiveScrubSeek = useCallback(() => {
-    liveScrubRafRef.current = null;
-
-    if (!isLiveScrubbingRef.current || pendingLiveScrubTimeMsRef.current === null) {
-      return;
-    }
-
-    setSeekToken((token) => token + 1);
-  }, []);
-
-  const queueLiveScrubSeek = useCallback(
-    (nextTimeMs: number) => {
-      pendingLiveScrubTimeMsRef.current = setPreviewCompositionTimeMs(nextTimeMs);
-
-      if (liveScrubRafRef.current !== null) {
-        return pendingLiveScrubTimeMsRef.current;
-      }
-
-      liveScrubRafRef.current = window.requestAnimationFrame(flushQueuedLiveScrubSeek);
-      return pendingLiveScrubTimeMsRef.current;
+  const sessionPayload = useMemo(() => ({
+    playheadMs: Math.max(0, Math.floor(currentTimeMs)),
+    zoom,
+    timelineScale,
+    draftState: {
+      markers: markerRows,
+      ...(preferredAdSelections
+        ? { preferredAdSelections }
+        : {}),
     },
-    [flushQueuedLiveScrubSeek, setPreviewCompositionTimeMs],
-  );
-
-  const seekCompositionTimeMs = useCallback(
-    (nextTimeMs: number) => {
-      if (liveScrubRafRef.current !== null) {
-        window.cancelAnimationFrame(liveScrubRafRef.current);
-        liveScrubRafRef.current = null;
-      }
-
-      pendingLiveScrubTimeMsRef.current = setPreviewCompositionTimeMs(nextTimeMs);
-      setSeekToken((token) => token + 1);
-      return pendingLiveScrubTimeMsRef.current;
-    },
-    [setPreviewCompositionTimeMs],
-  );
-
-  const startLiveScrub = useCallback(
-    (nextTimeMs: number) => {
-      isLiveScrubbingRef.current = true;
-      setIsLiveScrubbing(true);
-      queueLiveScrubSeek(nextTimeMs);
-    },
-    [queueLiveScrubSeek],
-  );
-
-  const updateLiveScrub = useCallback(
-    (nextTimeMs: number) => {
-      if (!isLiveScrubbingRef.current) {
-        startLiveScrub(nextTimeMs);
-        return;
-      }
-
-      queueLiveScrubSeek(nextTimeMs);
-    },
-    [queueLiveScrubSeek, startLiveScrub],
-  );
-
-  const endLiveScrub = useCallback(
-    (nextTimeMs: number) => {
-      const boundedTimeMs = setPreviewCompositionTimeMs(nextTimeMs);
-
-      if (liveScrubRafRef.current !== null) {
-        window.cancelAnimationFrame(liveScrubRafRef.current);
-        liveScrubRafRef.current = null;
-      }
-
-      pendingLiveScrubTimeMsRef.current = boundedTimeMs;
-      isLiveScrubbingRef.current = false;
-      setIsLiveScrubbing(false);
-      setSeekToken((token) => token + 1);
-    },
-    [setPreviewCompositionTimeMs],
-  );
-
-  useEffect(() => {
-    return () => {
-      if (liveScrubRafRef.current !== null) {
-        window.cancelAnimationFrame(liveScrubRafRef.current);
-      }
-    };
-  }, []);
-
-  const sessionPayload = useMemo(
-    () => buildSessionPayloadFromState(editorDraftState),
-    [buildSessionPayloadFromState, editorDraftState],
-  );
+  }), [currentTimeMs, markerRows, preferredAdSelections, timelineScale, zoom]);
 
   const sessionSignature = useMemo(
     () => JSON.stringify(sessionPayload),
@@ -1168,11 +774,9 @@ export default function Index({ episodeId }: { episodeId: string }) {
     return adRows.map((ad) => ({
       id: ad.id,
       title: ad.title,
-      meta: formatLibraryAdMeta(ad.createdAt, ad.durationMs),
+      meta: `${Math.floor(ad.durationMs / 1000)}s`,
       brand: ad.brand,
       series: ad.campaign,
-      createdAt: ad.createdAt,
-      creatorLabel: "Denis Loginoff",
       image: ad.thumbnailUrl || videoFrame.src,
     }));
   }, [adRows]);
@@ -1222,249 +826,80 @@ export default function Index({ episodeId }: { episodeId: string }) {
     selectedEpisodeId,
     setActiveSegment,
   ]);
-  const currentHistoryEntry = useMemo(
-    () => cloneHistoryEntry(editorDraftState),
-    [editorDraftState],
-  );
 
-  const buildCommittedEditorState = useCallback(
-    ({
-      markers,
-      preferredAdSelections,
-      activeMarkerId,
-    }: {
-      markers: AdMarker[];
-      preferredAdSelections?: Record<string, string>;
-      activeMarkerId?: string | null;
-    }) =>
-      buildEditorDraftState({
-        markers,
-        preferredAdSelections,
-        activeMarkerId,
-        undoStack: [...editorDraftState.undoStack, currentHistoryEntry],
-        redoStack: [],
-      }),
-    [currentHistoryEntry, editorDraftState.undoStack],
-  );
-
-  const handleMarkerCommit = useCallback(
-    (updates: Array<{ id: string; startPct: number }>) => {
-      if (
-        !selectedVideo ||
-        !basePlaybackPlan ||
-        isPersistingEditorDraftRef.current
-      ) {
-        return;
-      }
-
-      const compositionUpdates = updates.map((update) => ({
-        id: update.id,
-        compositionStartMs: (update.startPct / 100) * durationMsForTimeline,
-      }));
-      const payload = resolveMarkerCompositionStartsToSourceTimes({
-        mainAsset: selectedVideo,
-        markers: markerRows,
-        adAssets: adRows,
-        playbackPlan: basePlaybackPlan,
-        preferredAdSelections: draftPreferredAdSelections,
-        updates: compositionUpdates,
+  const updateMarkersMutation = useMutation({
+    mutationFn: (updates: Array<{ id: string; startPct: number }>) => {
+      const payload = updates.map((update) => {
+        const compositionTimeMs = (update.startPct / 100) * durationMsForTimeline;
+        return {
+          id: update.id,
+          timeMs: Math.floor(mapCompositionMsToSourceMs(compositionTimeMs)),
+        };
       });
 
-      console.log("[playback-plan] marker-batch-commit", {
-        durationMsForTimeline,
-        compositionUpdates,
-        payload,
-      });
+      queryClient.setQueryData<AdsEditorView | undefined>(
+        ["editor-view", selectedEpisodeId],
+        (current) => {
+          if (!current) {
+            return current;
+          }
 
-      const payloadById = new Map(
-        payload.map((entry) => [entry.id, entry.timeMs]),
-      );
-      const nextMarkers = markerRows.map((marker) =>
-        payloadById.has(marker.id)
-          ? {
-              ...marker,
-              timeMs: payloadById.get(marker.id) ?? marker.timeMs,
-            }
-          : marker,
+          const payloadById = new Map(payload.map((entry) => [entry.id, entry.timeMs]));
+          const nextMarkers = current.markers.map((marker) =>
+            payloadById.has(marker.id)
+              ? {
+                  ...marker,
+                  timeMs: payloadById.get(marker.id) ?? marker.timeMs,
+                }
+              : marker,
+          );
+
+          return {
+            ...current,
+            markers: nextMarkers,
+            playbackPlan: buildPlaybackPlanForMarkers(
+              current.mainVideoAsset,
+              nextMarkers,
+              current.adAssets,
+              current.session?.draftState.preferredAdSelections,
+            ),
+          };
+        },
       );
 
-      void persistEditorDraftState(
-        buildCommittedEditorState({
-          markers: nextMarkers,
-          preferredAdSelections: draftPreferredAdSelections,
-          activeMarkerId,
-        }),
-      );
+      return api.updateMarkersBatch(payload);
     },
-    [
-      activeMarkerId,
-      adRows,
-      basePlaybackPlan,
-      buildCommittedEditorState,
-      draftPreferredAdSelections,
-      durationMsForTimeline,
-      markerRows,
-      persistEditorDraftState,
-      selectedVideo,
-    ],
-  );
+    onSuccess: invalidateEditorView,
+  });
 
-  const handleDeleteMarker = useCallback(
-    (id: string) => {
-      if (isPersistingEditorDraftRef.current) {
-        return;
-      }
+  const deleteMarkerMutation = useMutation({
+    mutationFn: (id: string) => api.deleteMarker(id),
+    onSuccess: invalidateEditorView,
+  });
 
-      const nextMarkers = markerRows.filter((marker) => marker.id !== id);
-      const nextPreferredAdSelections = prunePreferredAdSelections(
-        draftPreferredAdSelections,
-        nextMarkers,
-      );
+  const persistMarkerWithPayload = (
+    kind: "auto" | "static" | "a_b",
+    options?: { staticAdId?: string; abAdIds?: string[] },
+  ) => {
+    const compositionTimeMs = pendingMarkerTimeMs ?? currentTimeMs;
+    const payload = {
+      episodeId: selectedEpisodeId,
+      kind,
+      timeMs: Math.max(0, Math.floor(mapCompositionMsToSourceMs(compositionTimeMs))),
+      staticAdId: options?.staticAdId,
+      abAdIds: options?.abAdIds,
+      autoPoolTag: kind === "auto" ? "default" : undefined,
+    };
+    const request = editingMarkerId
+      ? api.updateMarker(editingMarkerId, payload)
+      : api.createMarker(payload);
 
-      void persistEditorDraftState(
-        buildCommittedEditorState({
-          markers: nextMarkers,
-          preferredAdSelections: nextPreferredAdSelections,
-          activeMarkerId: activeMarkerId === id ? null : activeMarkerId,
-        }),
-      );
-    },
-    [
-      activeMarkerId,
-      buildCommittedEditorState,
-      draftPreferredAdSelections,
-      markerRows,
-      persistEditorDraftState,
-    ],
-  );
-
-  const persistMarkerWithPayload = useCallback(
-    (
-      kind: "auto" | "static" | "a_b",
-      options?: { staticAdId?: string; abAdIds?: string[] },
-      preferredAdSelectionId?: string | null,
-    ) => {
-      if (isPersistingEditorDraftRef.current) {
-        return;
-      }
-
-      const compositionTimeMs = pendingMarkerTimeMs ?? currentTimeMs;
-      const nextTimeMs = Math.max(
-        0,
-        Math.floor(mapCompositionMsToSourceMs(compositionTimeMs)),
-      );
-      const nextMarkerId = editingMarkerId ?? `m_${crypto.randomUUID()}`;
-      const now = new Date().toISOString();
-      const nextPreferredAdSelections = {
-        ...draftPreferredAdSelections,
-      };
-
-      if (kind === "a_b") {
-        const preferredSelection =
-          preferredAdSelectionId ?? options?.abAdIds?.[0] ?? null;
-        if (preferredSelection) {
-          nextPreferredAdSelections[nextMarkerId] = preferredSelection;
-        } else {
-          delete nextPreferredAdSelections[nextMarkerId];
-        }
-      } else {
-        delete nextPreferredAdSelections[nextMarkerId];
-      }
-
-      const nextMarker: AdMarker = {
-        id: nextMarkerId,
-        episodeId: selectedEpisodeId,
-        kind,
-        timeMs: nextTimeMs,
-        staticAdId: kind === "static" ? options?.staticAdId : undefined,
-        abAdIds: kind === "a_b" ? options?.abAdIds ?? [] : undefined,
-        autoPoolTag: kind === "auto" ? "default" : undefined,
-        createdAt:
-          markerRows.find((marker) => marker.id === nextMarkerId)?.createdAt ?? now,
-        updatedAt: now,
-      };
-
-      const nextMarkers = editingMarkerId
-        ? markerRows.map((marker) =>
-            marker.id === editingMarkerId ? nextMarker : marker,
-          )
-        : [...markerRows, nextMarker];
-
-      void persistEditorDraftState(
-        buildCommittedEditorState({
-          markers: nextMarkers,
-          preferredAdSelections: nextPreferredAdSelections,
-          activeMarkerId: nextMarkerId,
-        }),
-        { onPersisted: handleCloseOverlays },
-      );
-    },
-    [
-      buildCommittedEditorState,
-      currentTimeMs,
-      draftPreferredAdSelections,
-      editingMarkerId,
-      handleCloseOverlays,
-      mapCompositionMsToSourceMs,
-      markerRows,
-      pendingMarkerTimeMs,
-      persistEditorDraftState,
-      selectedEpisodeId,
-    ],
-  );
-
-  const handleUndo = useCallback(() => {
-    if (
-      isPersistingEditorDraftRef.current ||
-      editorDraftState.undoStack.length === 0
-    ) {
-      return;
-    }
-
-    const previousEntry =
-      editorDraftState.undoStack[editorDraftState.undoStack.length - 1];
-    if (!previousEntry) {
-      return;
-    }
-
-    void persistEditorDraftState(
-      buildEditorDraftState({
-        ...previousEntry,
-        undoStack: editorDraftState.undoStack.slice(0, -1),
-        redoStack: [...editorDraftState.redoStack, currentHistoryEntry],
-      }),
-    );
-  }, [editorDraftState, currentHistoryEntry, persistEditorDraftState]);
-
-  const handleRedo = useCallback(() => {
-    if (
-      isPersistingEditorDraftRef.current ||
-      editorDraftState.redoStack.length === 0
-    ) {
-      return;
-    }
-
-    const nextEntry =
-      editorDraftState.redoStack[editorDraftState.redoStack.length - 1];
-    if (!nextEntry) {
-      return;
-    }
-
-    void persistEditorDraftState(
-      buildEditorDraftState({
-        ...nextEntry,
-        undoStack: [...editorDraftState.undoStack, currentHistoryEntry],
-        redoStack: editorDraftState.redoStack.slice(0, -1),
-      }),
-    );
-  }, [editorDraftState, currentHistoryEntry, persistEditorDraftState]);
-
-  const handleConfirmAbSelection = useCallback(() => {
-    if (selectedAbAdIds.length < 2) return;
-    const rankedAdIds = randomizeAbRanking(selectedAbAdIds.slice(0, 2));
-    setAbResultAdIds(rankedAdIds);
-    showAbResults(editingMarkerId ?? undefined);
-  }, [editingMarkerId, selectedAbAdIds, showAbResults]);
+    void request.then((createdMarker) => {
+      void invalidateEditorView();
+      setActiveMarkerId(createdMarker.id);
+      resetMarkerFlow();
+    });
+  };
 
   const handleEditMarker = (id: string) => {
     const marker = markerRows.find((row) => row.id === id);
@@ -1478,56 +913,23 @@ export default function Index({ episodeId }: { episodeId: string }) {
     });
   };
 
-  const handlePlayheadSeek = (pct: number) => {
+  const handlePlayheadChange = (pct: number) => {
     seekCompositionTimeMs((pct / 100) * durationMsForTimeline);
   };
 
-  const handlePlayheadScrubStart = useCallback(
-    (pct: number) => {
-      startLiveScrub((pct / 100) * durationMsForTimeline);
-    },
-    [durationMsForTimeline, startLiveScrub],
-  );
-
-  const handlePlayheadScrubMove = useCallback(
-    (pct: number) => {
-      updateLiveScrub((pct / 100) * durationMsForTimeline);
-    },
-    [durationMsForTimeline, updateLiveScrub],
-  );
-
-  const handlePlayheadScrubEnd = useCallback(
-    (pct: number) => {
-      endLiveScrub((pct / 100) * durationMsForTimeline);
-    },
-    [durationMsForTimeline, endLiveScrub],
-  );
-
   const handleMediaTimeUpdate = useCallback((mediaTimeMs: number) => {
-    if (isLiveScrubbingRef.current) {
-      return;
-    }
-
-    const nextCompositionTimeMs = activeSegment
-      ? getCompositionTimeFromSegmentSourceTime(activeSegment, mediaTimeMs)
-      : mediaTimeMs;
-
-    if (pendingLiveScrubTimeMsRef.current !== null) {
-      if (Math.abs(nextCompositionTimeMs - pendingLiveScrubTimeMsRef.current) > 60) {
-        return;
-      }
-
-      pendingLiveScrubTimeMsRef.current = null;
-    }
-
     if (!activeSegment) {
-      setTimeMs(nextCompositionTimeMs);
+      setTimeMs(mediaTimeMs);
       if (durationMsForTimeline > 0) {
-        setPlayhead((nextCompositionTimeMs / durationMsForTimeline) * 100);
+        setPlayhead((mediaTimeMs / durationMsForTimeline) * 100);
       }
       return;
     }
 
+    const nextCompositionTimeMs = getCompositionTimeFromSegmentSourceTime(
+      activeSegment,
+      mediaTimeMs,
+    );
     setTimeMs(nextCompositionTimeMs);
     if (durationMsForTimeline > 0) {
       setPlayhead((nextCompositionTimeMs / durationMsForTimeline) * 100);
@@ -1661,11 +1063,11 @@ export default function Index({ episodeId }: { episodeId: string }) {
       <div className="mt-[var(--ads-gap-y)] grid h-[var(--ads-card-h)] shrink-0 grid-cols-[var(--ads-markers-w)_minmax(0,1fr)] items-stretch gap-[var(--ads-gap-x)]">
         <MarkersPanel
           markers={markers}
-          onDelete={handleDeleteMarker}
+          onDelete={(id) => deleteMarkerMutation.mutate(id)}
           onEditMarker={handleEditMarker}
           onSelectMarker={setActiveMarkerId}
           onOpenCreateMarker={() => openCreateMarker(currentTimeMs)}
-          onAutoPlace={() => persistMarkerWithPayload("auto", undefined, null)}
+          onAutoPlace={() => persistMarkerWithPayload("auto")}
         />
         <PlayerPanel
           videoRef={videoRef}
@@ -1674,10 +1076,8 @@ export default function Index({ episodeId }: { episodeId: string }) {
           statusLabel={playerStatusLabel}
           poster={activePoster}
           isPlaying={isPlaying}
-          currentTimeMs={currentTimeMs}
           durationMs={durationMsForTimeline}
           mediaSourceTimeMs={activeSourceTimeMs}
-          isScrubbing={isLiveScrubbing}
           seekToken={seekToken}
           onMediaTimeUpdate={handleMediaTimeUpdate}
           onSeekToMs={seekCompositionTimeMs}
@@ -1697,20 +1097,15 @@ export default function Index({ episodeId }: { episodeId: string }) {
         waveformStatus={waveformStatus}
         waveformStatusLabel={waveformStatusLabel}
         setZoom={setZoom}
-        undo={handleUndo}
-        redo={handleRedo}
-        canUndo={editorDraftState.undoStack.length > 0 && !isPersistingEditorDraft}
-        canRedo={editorDraftState.redoStack.length > 0 && !isPersistingEditorDraft}
+        undo={undo}
+        redo={redo}
         playheadAlignmentToken={seekToken}
         playhead={playhead}
-        onSeekToPct={handlePlayheadSeek}
-        onPlayheadScrubStart={handlePlayheadScrubStart}
-        onPlayheadScrubMove={handlePlayheadScrubMove}
-        onPlayheadScrubEnd={handlePlayheadScrubEnd}
+        setPlayhead={handlePlayheadChange}
         mapCompositionMsToSourceMs={mapCompositionMsToSourceMs}
         onSelectMarker={setActiveMarkerId}
         adById={adById}
-        onMarkerCommit={handleMarkerCommit}
+        onMarkerCommit={(updates) => updateMarkersMutation.mutate(updates)}
         onMarkerPreviewChange={setMarkerPreview}
         renderedMarkers={renderedMarkers}
       />
@@ -1720,14 +1115,12 @@ export default function Index({ episodeId }: { episodeId: string }) {
         selectedCount={selectedAbAdIds.length}
         selectedStaticAdId={selectedStaticAdId}
         selectedAbAdIds={selectedAbAdIds}
-        abResultAdIds={abResultAdIds}
-        editingMarkerId={editingMarkerId}
-        onClose={handleCloseOverlays}
+        onClose={resetMarkerFlow}
         pendingMarkerKind={pendingMarkerKind}
         onConfirmCreateMarkerKind={(kind) => {
           choosePendingMarkerKind(kind);
           if (kind === "auto") {
-            persistMarkerWithPayload("auto", undefined, null);
+            persistMarkerWithPayload("auto");
             return;
           }
           if (kind === "static") {
@@ -1740,13 +1133,11 @@ export default function Index({ episodeId }: { episodeId: string }) {
         onToggleAbAd={toggleAbAd}
         onConfirmStatic={() => {
           if (!selectedStaticAdId) return;
-          persistMarkerWithPayload("static", { staticAdId: selectedStaticAdId }, null);
+          persistMarkerWithPayload("static", { staticAdId: selectedStaticAdId });
         }}
-        onConfirmAbSelection={handleConfirmAbSelection}
-        onRestartAbTest={handleRestartAbTest}
         onConfirmAb={() => {
-          if (abResultAdIds.length < 2) return;
-          persistMarkerWithPayload("a_b", { abAdIds: abResultAdIds }, abResultAdIds[0] ?? null);
+          if (selectedAbAdIds.length < 2) return;
+          persistMarkerWithPayload("a_b", { abAdIds: selectedAbAdIds });
         }}
       />
     </div>

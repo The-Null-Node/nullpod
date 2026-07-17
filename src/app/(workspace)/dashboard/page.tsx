@@ -27,7 +27,7 @@ export default function DashboardPage() {
         <p className="text-sm font-medium text-muted-foreground">Dashboard</p>
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Episodes and assets</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-          Browse every seeded podcast episode, linked main asset, and owner relationship from one place.
+          Monitor every podcast episode, linked source asset, and owner relationship from one place.
         </p>
       </section>
 

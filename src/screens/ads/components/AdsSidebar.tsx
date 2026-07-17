@@ -1,127 +1,98 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Gauge, Grid3X3, HelpCircle, LayoutDashboard, ListTree, Pencil, Settings, Upload, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import podcastCover from "@/assets/podcast-cover.jpg";
-import {
-  SidebarAdsIcon,
-  SidebarAnalyticsIcon,
-  SidebarChannelsIcon,
-  SidebarDashboardIcon,
-  SidebarImportIcon,
-  SidebarSettingsIcon,
-} from "./sidebar-icons";
-import { WeeklyPlaysSection } from "./sidebar/WeeklyPlaysSection";
-import { SidebarUtilitySection } from "./sidebar/SidebarUtilitySection";
 
 const sideNav = [
-  { label: "Dashboard", icon: SidebarDashboardIcon, href: "/dashboard", enabled: false },
-  { label: "Analytics", icon: SidebarAnalyticsIcon, href: "/analytics", enabled: false },
-  { label: "Ads", icon: SidebarAdsIcon, href: "/ads", enabled: true },
-  { label: "Channels", icon: SidebarChannelsIcon, href: "/channels", enabled: false },
-  { label: "Import", icon: SidebarImportIcon, href: "/import", enabled: true },
-  { label: "Settings", icon: SidebarSettingsIcon, href: "/settings", enabled: false },
+  { label: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
+  { label: "Analytics", icon: Gauge, href: "/analytics" },
+  { label: "Ads", icon: ListTree, href: "/ads" },
+  { label: "Channels", icon: Grid3X3, href: "/channels" },
+  { label: "Import", icon: Upload, href: "/import" },
+  { label: "Settings", icon: Settings, href: "/settings" },
 ];
 
 export function AdsSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="sticky top-[var(--ads-header-h)] flex h-[calc(100dvh-var(--ads-header-h)-var(--ads-footer-h))] min-h-0 w-[var(--ads-sidebar-w)] shrink-0 overflow-y-auto border-r border-border bg-sidebar">
-      <div className="flex min-h-full w-full flex-col p-[var(--ads-panel-p)]">
-        <div className="shrink-0">
-          <div className="flex flex-col gap-[var(--ads-sidebar-top-group-gap)]">
-            <div className="space-y-4">
-              <Button
-                asChild
-                variant="sidebarAction"
-                size="sm"
-                className="h-[var(--ads-size-44)] w-full rounded-md font-medium text-[length:var(--ads-small-size)] leading-[var(--ads-small-leading)]"
-              >
-                <Link href="/import">Create an episode</Link>
-              </Button>
+    <aside className="sticky top-[var(--ads-header-h)] flex h-[calc(100dvh-var(--ads-header-h)-var(--ads-footer-h))] min-h-0 w-[var(--ads-sidebar-w)] shrink-0 flex-col justify-between overflow-y-auto border-r border-border bg-sidebar/90 p-[var(--ads-panel-p)] backdrop-blur-xl">
+      <div className="space-y-8">
+        <div className="space-y-4">
+          <Button asChild variant="sidebarAction" size="sm" className="h-[var(--ads-size-44)] w-full rounded-md font-mono text-[length:var(--ads-small-size)] font-bold leading-[var(--ads-small-leading)] shadow-null-glow">
+            <Link href="/import">New episode +</Link>
+          </Button>
 
-              <div className="flex w-full items-center gap-[var(--ads-gap-18)] rounded-lg border border-border bg-panel px-[var(--ads-chip-px)] py-[var(--ads-chip-py)] text-left shadow-soft">
-                <div className="relative h-[var(--ads-size-36)] w-[var(--ads-size-36w)] shrink-0 overflow-hidden rounded-[4px] bg-surface-subtle">
-                  <Image
-                    src={podcastCover}
-                    alt="The Diary of a CEO"
-                    fill
-                    sizes="30px"
-                    className="object-cover"
-                  />
-                </div>
-                <span className="min-w-0 flex-1 truncate text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)] text-sidebar-foreground">
-                  The Diary Of A CEO
-                </span>
-                <ChevronDown className="h-[var(--ads-size-18)] w-[var(--ads-size-18w)] shrink-0 text-muted-foreground" />
-              </div>
+          <div className="flex w-full items-center gap-[var(--ads-gap-18)] rounded-lg border border-border bg-panel/90 px-[var(--ads-chip-px)] py-[var(--ads-chip-py)] text-left shadow-null-sm">
+            <div className="flex h-[var(--ads-size-36)] w-[var(--ads-size-36w)] shrink-0 items-center justify-center rounded-[4px] border border-border-strong bg-null-selection">
+              <div className="h-2.5 w-2.5 rotate-45 border border-null-green bg-null-green/10" />
             </div>
-
-            <nav className="shrink-0 space-y-[var(--ads-sidebar-nav-gap)] px-8">
-              {sideNav.map(({ label, icon: Icon, href, enabled }) => {
-                const active =
-                  href === "/ads"
-                    ? pathname === "/ads" || pathname.startsWith("/episodes/")
-                    : pathname === href;
-
-                const content = (
-                  <>
-                    <Icon
-                      className={cn(
-                        "h-[var(--ads-size-22)] w-[var(--ads-size-22w)] shrink-0",
-                        active ? "text-sidebar-foreground" : "text-sidebar-muted",
-                      )}
-                    />
-                    <span className="truncate">{label}</span>
-                  </>
-                );
-
-                const className = cn(
-                  "flex w-full items-center gap-[var(--ads-gap-24)] text-left text-[length:var(--ads-nav-size)] font-bold leading-[var(--ads-nav-leading)] transition-colors",
-                  active
-                    ? "text-sidebar-foreground"
-                    : enabled
-                      ? "text-sidebar-muted hover:text-sidebar-foreground"
-                      : "text-sidebar-muted",
-                );
-
-                if (!enabled) {
-                  return (
-                    <div
-                      key={label}
-                      aria-disabled="true"
-                      className={className}
-                    >
-                      {content}
-                    </div>
-                  );
-                }
-
-                return (
-                  <Link key={label} href={href} className={className}>
-                    {content}
-                  </Link>
-                );
-              })}
-            </nav>
+            <span className="min-w-0 flex-1 truncate text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)] text-sidebar-foreground">Null Dispatch</span>
+            <ChevronDown className="h-[var(--ads-size-18)] w-[var(--ads-size-18w)] shrink-0 text-muted-foreground" />
           </div>
         </div>
 
-        <div className="h-[var(--ads-sidebar-group-gap)] shrink-0" />
+        <nav className="space-y-8 px-8">
+          {sideNav.map(({ label, icon: Icon, href }) => {
+            const active =
+              href === "/ads"
+                ? pathname === "/ads" || pathname.startsWith("/episodes/")
+                : pathname === href;
 
-        <div className="shrink-0">
-          <WeeklyPlaysSection />
+            return (
+              <Link
+                key={label}
+                href={href}
+                className={cn(
+                  "flex w-full items-center gap-[var(--ads-gap-24)] text-left text-[length:var(--ads-nav-size)] font-bold leading-[var(--ads-nav-leading)] transition-colors",
+                  active
+                    ? "text-sidebar-foreground"
+                    : "text-sidebar-muted hover:text-sidebar-foreground",
+                )}
+              >
+                <Icon
+                  className={cn(
+                    "h-[var(--ads-size-22)] w-[var(--ads-size-22w)] shrink-0",
+                    active && "text-null-green",
+                  )}
+                />
+                <span className="truncate">{label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-border bg-panel p-3 shadow-soft">
+          <div className="mb-2 flex items-center justify-between gap-2 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-muted-foreground">
+            <span className="truncate">Weekly plays</span>
+            <span className="shrink-0 text-positive">↑ 17%</span>
+          </div>
+          <div className="text-[length:var(--ads-brand-size)] font-extrabold leading-[var(--ads-brand-leading)] tracking-tight text-foreground">738,849</div>
+          <div className="mt-3 h-[var(--ads-size-100)] w-full overflow-hidden rounded-xl bg-chart-bg">
+            <svg viewBox="0 0 120 48" className="h-full w-full" fill="none" aria-hidden="true" preserveAspectRatio="none">
+              <path d="M0 48L0 40L18 21L38 28L55 18L72 36L96 14L120 7V48H0Z" fill="hsl(var(--positive-soft))" />
+              <path d="M0 40L18 21L38 28L55 18L72 36L96 14L120 7" stroke="hsl(var(--positive))" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
         </div>
 
-        <div className="flex-1 min-h-[var(--ads-sidebar-group-gap)]" />
+        <div className="flex items-center justify-between rounded-lg border border-border bg-panel px-[var(--ads-chip-px)] py-[var(--ads-row-py)] font-mono text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)]">
+          <div className="flex items-center gap-2 text-sidebar-foreground">
+            <span className="h-2 w-2 animate-null-pulse rounded-full bg-null-green shadow-null-glow" />
+            <span>System online</span>
+          </div>
+          <span className="text-[9px] uppercase tracking-[0.14em] text-null-green">live</span>
+        </div>
 
-        <div className="shrink-0">
-          <SidebarUtilitySection />
+        <div className="space-y-4 px-8 text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)] text-sidebar-muted">
+          <div className="flex items-center gap-3"><UserPlus className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)] shrink-0" /> <span className="truncate">Invite your team</span></div>
+          <div className="flex items-center gap-3"><Pencil className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)] shrink-0" /> <span className="truncate">Give feedback</span></div>
+          <div className="flex items-center gap-3"><HelpCircle className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)] shrink-0" /> <span className="truncate">Help &amp; support</span></div>
         </div>
       </div>
     </aside>

@@ -3,49 +3,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Marker } from "../types";
 
-function AutoPlaceButtonIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="h-4 w-4"
-    >
-      <path
-        d="M2 14.3333L9.4667 6.8666"
-        stroke="#18181B"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-      <path
-        d="M10.5335 5.8L11.6002 4.7333"
-        stroke="#18181B"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-      <path
-        d="M7.5335 1.4V3.8M6.3335 2.6H8.7335"
-        stroke="#18181B"
-        strokeWidth="1.45"
-        strokeLinecap="round"
-      />
-      <path
-        d="M13.8335 1V3.4M12.6335 2.2H15.0335"
-        stroke="#18181B"
-        strokeWidth="1.45"
-        strokeLinecap="round"
-      />
-      <path
-        d="M13.6335 6.8V9.2M12.4335 8H14.8335"
-        stroke="#18181B"
-        strokeWidth="1.45"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 function MarkerRow({
   marker,
   index,
@@ -61,9 +18,7 @@ function MarkerRow({
 }) {
   return (
     <div className="flex items-center gap-2 text-[length:var(--ads-body-size)] leading-[var(--ads-body-leading)]">
-      <span className="w-4 shrink-0 font-semibold text-muted-foreground">
-        {index + 1}
-      </span>
+      <span className="w-4 shrink-0 font-semibold text-muted-foreground">{index + 1}</span>
       <div
         className={cn(
           "flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden rounded-lg border px-3 py-2 shadow-soft",
@@ -129,9 +84,7 @@ export function MarkersPanel({
   return (
     <div className="flex min-h-[var(--ads-card-h)] flex-col rounded-2xl border border-border bg-panel p-[var(--ads-panel-p)] shadow-soft">
       <div className="mb-4 flex items-center justify-between gap-2 text-[length:var(--ads-body-size)] leading-[var(--ads-body-leading)]">
-        <h2 className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)]">
-          Ad markers
-        </h2>
+        <h2 className="text-[length:var(--ads-body-size)] font-bold leading-[var(--ads-body-leading)]">Ad markers</h2>
         <span className="shrink-0 text-[length:var(--ads-body-size)] font-semibold leading-[var(--ads-body-leading)] text-muted-foreground">
           {markers.length} markers
         </span>
@@ -163,13 +116,10 @@ export function MarkersPanel({
           <Button
             variant="softPanel"
             size="sm"
-            className="h-[40px] w-full justify-center rounded-[6px] border-[#E4E4E7] bg-background text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)] hover:bg-surface-subtle"
+            className="h-[var(--ads-size-44)] w-full text-[length:var(--ads-small-size)] font-semibold leading-[var(--ads-small-leading)]"
             onClick={onAutoPlace}
           >
-            <span className="inline-flex items-center gap-2">
-              <span>Automatically place</span>
-              <AutoPlaceButtonIcon />
-            </span>
+            Automatically place <span className="text-[13px]">✨</span>
           </Button>
         </div>
       </div>

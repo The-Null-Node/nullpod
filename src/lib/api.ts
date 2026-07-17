@@ -120,6 +120,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ action: "direct-upload", ...payload }),
     }),
+  logUploadDiagnostics: (payload: Record<string, unknown>) =>
+    request<{ ok: boolean }>("/api/upload-diagnostics", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   importVideoFromUrl: (payload: {
     kind: VideoAsset["kind"];
     title: string;
@@ -169,11 +174,6 @@ export const api = {
     request<AdMarker>("/api/ad-markers", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
-  replaceMarkers: (episodeId: string, markers: AdMarker[]) =>
-    request<AdMarker[]>("/api/ad-markers", {
-      method: "PUT",
-      body: JSON.stringify({ episodeId, markers }),
     }),
   updateMarkersBatch: (updates: Array<{ id: string; timeMs: number }>) =>
     request<AdMarker[]>("/api/ad-markers", {
@@ -236,18 +236,4 @@ export const api = {
     request<ExportJob>(`/api/export-jobs/${jobId}`),
   runExportJob: (jobId: string) =>
     request<ExportJob>(`/api/export-jobs/${jobId}`, { method: "POST" }),
-  logUploadDiagnostics: (payload: {
-    status: number;
-    statusText: string;
-    responseText: string;
-    fileName: string;
-    fileSize: number;
-    fileType: string;
-    uploadUrl: string;
-    target: string;
-  }) =>
-    request<{ ok: boolean }>("/api/upload-diagnostics", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
 };

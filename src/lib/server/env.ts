@@ -1,17 +1,17 @@
 import path from "node:path";
 
 export const getDataDirectory = () =>
-  process.env.VIDEOPOD_DATA_DIR ?? path.join(process.cwd(), "data");
+  process.env.NULLPOD_DATA_DIR ?? path.join(process.cwd(), "data");
 
 export const getSeedMediaDirectory = () =>
-  process.env.VIDEOPOD_SEED_MEDIA_DIR ?? path.join(getDataDirectory(), "seed-media");
+  process.env.NULLPOD_SEED_MEDIA_DIR ?? path.join(getDataDirectory(), "seed-media");
 
 export const getDatabaseFilePath = () =>
-  process.env.VIDEOPOD_DATABASE_PATH ??
-  path.join(getDataDirectory(), "videopod.sqlite");
+  process.env.NULLPOD_DATABASE_PATH ??
+  path.join(getDataDirectory(), "nullpod.sqlite");
 
 export const getExportDirectory = () =>
-  process.env.VIDEOPOD_EXPORT_DIR ?? path.join(getDataDirectory(), "exports");
+  process.env.NULLPOD_EXPORT_DIR ?? path.join(getDataDirectory(), "exports");
 
 export const getCloudflareStreamConfig = () => {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";

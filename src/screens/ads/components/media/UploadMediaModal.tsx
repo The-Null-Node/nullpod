@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api } from "@/lib/api";
-import { adsManrope } from "@/lib/fonts";
+import { adsSans } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import { adsLayoutVars } from "../../constants";
 import {
@@ -479,7 +479,7 @@ export function UploadMediaModal() {
             overlayClassName="z-[80] bg-overlay/45"
             style={adsLayoutVars as CSSProperties}
             className={cn(
-              adsManrope.className,
+              adsSans.className,
               "z-[90] w-full max-w-[var(--ads-dialog-upload-w)] max-h-[var(--ads-dialog-max-h)] gap-0 overflow-y-auto rounded-[16px] border border-border bg-background p-[var(--ads-dialog-upload-shell-p)] shadow-modal sm:rounded-[16px]",
             )}
           >
@@ -547,7 +547,7 @@ export function UploadMediaModal() {
                         </SelectTrigger>
                         <SelectContent
                           sideOffset={8}
-                          className={cn(adsManrope.className, uploadSelectContentClassName)}
+                          className={cn(adsSans.className, uploadSelectContentClassName)}
                         >
                           <SelectItem className={uploadSelectItemClassName} value="new-ad">New ad</SelectItem>
                           <SelectItem className={uploadSelectItemClassName} value="existing-ad">Existing ad</SelectItem>
@@ -611,7 +611,7 @@ export function UploadMediaModal() {
                           </SelectTrigger>
                           <SelectContent
                             sideOffset={8}
-                            className={cn(adsManrope.className, uploadSelectContentClassName)}
+                            className={cn(adsSans.className, uploadSelectContentClassName)}
                           >
                             <SelectItem className={uploadSelectItemClassName} value="__none__">No podcast</SelectItem>
                             {(podcasts ?? []).map((podcast) => (
@@ -640,7 +640,7 @@ export function UploadMediaModal() {
                             </SelectTrigger>
                             <SelectContent
                               sideOffset={8}
-                              className={cn(adsManrope.className, uploadSelectContentClassName)}
+                              className={cn(adsSans.className, uploadSelectContentClassName)}
                             >
                               {(sources ?? []).map((source) => (
                                 <SelectItem className={uploadSelectItemClassName} key={source.id} value={source.id}>
@@ -656,7 +656,7 @@ export function UploadMediaModal() {
                             className={uploadInputClassName}
                             value={brand}
                             onChange={(event) => setBrand(event.target.value)}
-                            placeholder="Eight Sleep"
+                            placeholder="Signal Labs"
                           />
                         </div>
                         <div className="space-y-[var(--ads-dialog-upload-field-gap)]">
@@ -686,7 +686,7 @@ export function UploadMediaModal() {
                           </SelectTrigger>
                           <SelectContent
                             sideOffset={8}
-                            className={cn(adsManrope.className, uploadSelectContentClassName)}
+                            className={cn(adsSans.className, uploadSelectContentClassName)}
                           >
                             {(adLibrary ?? []).map((ad) => (
                               <SelectItem className={uploadSelectItemClassName} key={ad.id} value={ad.id}>

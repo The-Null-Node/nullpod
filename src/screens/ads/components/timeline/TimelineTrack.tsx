@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { TIMELINE_MIN_MARKER_WIDTH_PX, TIMELINE_SEQUENCE_GAP_PX, TIMELINE_TRACK_CONTENT_INSET_PX } from "@/screens/ads/constants";
 import type {
   TimelineAdMap,
@@ -7,13 +7,14 @@ import type {
   TimelinePreviewAnchor,
   TimelineRenderMarker,
 } from "@/screens/ads/types";
-import { TimelineABMarker, TimelineABMarkerBody } from "./TimelineABMarker";
-import { TimelineAutoMarker, TimelineAutoMarkerBody } from "./TimelineAutoMarker";
+import { TimelineABMarker } from "./TimelineABMarker";
+import { TimelineAutoMarker } from "./TimelineAutoMarker";
 import { TimelinePinkSpan } from "./TimelinePinkSpan";
 import { TimelinePlayhead } from "./TimelinePlayhead";
 import type { TimelineRulerDecoration } from "./TimelineRuler";
-import { TimelineStaticMarker, TimelineStaticMarkerBody } from "./TimelineStaticMarker";
+import { TimelineStaticMarker } from "./TimelineStaticMarker";
 import type { TransientStore } from "./createTransientStore";
+import { createTransientStore } from "./createTransientStore";
 
 type TimelineTrackProps = {
   timelineRef: RefObject<HTMLDivElement | null>;
@@ -26,18 +27,17 @@ type TimelineTrackProps = {
   samples: number[];
   mapCompositionMsToSourceMs: (compositionTimeMs: number) => number;
   adById: TimelineAdMap;
-  getViewportRect: () => DOMRect | null;
-  dragSessionStore: TransientStore<TimelineMarkerPreview | null>;
+  setPlayhead: (playhead: number) => void;
   dragViewportPreviewStore: TransientStore<TimelineDragViewportPreview | null>;
   rulerDecorationPreviewStore: TransientStore<TimelineRulerDecoration | null>;
   onSelectMarker: (id: string) => void;
   clampPreviewPosition: (id: string, desiredPosition: number) => number;
-  getPreviewAnchor: (
+  getPreviewAnchor: (id: string, rawStartPct: number) => TimelinePreviewAnchor | null;
+  onMarkerCommit: (
     id: string,
     rawStartPct: number,
-    direction: "left" | "right" | null,
-  ) => TimelinePreviewAnchor | null;
-  onMarkerCommit: (preview: TimelineMarkerPreview) => void;
+    anchorTrail: TimelinePreviewAnchor[],
+  ) => void;
   onMarkerPreviewChange: (preview: TimelineMarkerPreview | null) => void;
   getScrollLeft: () => number;
   onMarkerInteractionStart: (markerId: string) => void;
@@ -47,8 +47,8 @@ type TimelineTrackProps = {
   onSeekPointerUp: () => void;
   onSeekPointerCancel: () => void;
   onSeekPointerCaptureLost: () => void;
-  onPlayheadDragStart: (target: { clientX: number; pct: number; targetPx: number }) => void;
-  onPlayheadDragMove: (target: { clientX: number; pct: number; targetPx: number }) => void;
+  onPlayheadDragStart: (targetPx: number) => void;
+  onPlayheadDragMove: (targetPx: number) => void;
   onPlayheadDragEnd: () => void;
 };
 
@@ -136,8 +136,7 @@ export function TimelineTrack({
   samples,
   mapCompositionMsToSourceMs,
   adById,
-  getViewportRect,
-  dragSessionStore,
+  setPlayhead,
   dragViewportPreviewStore,
   rulerDecorationPreviewStore,
   onSelectMarker,
@@ -165,10 +164,13 @@ export function TimelineTrack({
     widthPx: getMarkerWidthPx(marker, pixelsPerSecond),
     endPx: (marker.startPct / 100) * widthPx + getMarkerWidthPx(marker, pixelsPerSecond),
   }));
+  const [dragPreviewStore] = useState(() =>
+    createTransientStore<TimelineMarkerPreview | null>(null),
+  );
   const dragPreview = useSyncExternalStore(
-    dragSessionStore.subscribe,
-    dragSessionStore.getSnapshot,
-    dragSessionStore.getSnapshot,
+    dragPreviewStore.subscribe,
+    dragPreviewStore.getSnapshot,
+    dragPreviewStore.getSnapshot,
   );
   const decorationPreview = useMemo<TimelineRulerDecoration | null>(() => {
     if (!dragPreview) return null;
@@ -195,26 +197,23 @@ export function TimelineTrack({
 
     return {
       markerId: dragPreview.markerId,
-      pointerViewportPx: dragPreview.pointerViewportPx,
+      rawCenterPx:
+        TIMELINE_TRACK_CONTENT_INSET_PX +
+        dragPreview.rawStartPx +
+        dragPreview.widthPx / 2,
     };
   }, [dragPreview]);
   const slotLayouts = markerLayouts.map((layout) => {
     if (!dragPreview || dragPreview.markerId !== layout.marker.id) return layout;
 
-    console.log("[timeline-track] slot-preview", {
-      markerId: dragPreview.markerId,
-      rawStartPx: dragPreview.rawStartPx,
-      resolvedStartPx: dragPreview.resolvedStartPx,
-      pointerViewportPx: dragPreview.pointerViewportPx,
-      widthPx: dragPreview.widthPx,
-      resolvedAnchor: dragPreview.resolvedAnchor,
-    });
+    const slotBoundaryPx =
+      dragPreview.anchorTrail[0]?.blockBoundaryPx ?? dragPreview.rawStartPx;
 
     return {
       ...layout,
-      startPx: dragPreview.resolvedStartPx,
+      startPx: slotBoundaryPx,
       widthPx: 0,
-      endPx: dragPreview.resolvedStartPx,
+      endPx: slotBoundaryPx,
     };
   });
   const spans = buildPinkSpans(
@@ -222,20 +221,14 @@ export function TimelineTrack({
     widthPx,
     durationMs,
   );
-  const draggedMarker = dragPreview
-    ? markers.find((marker) => marker.id === dragPreview.markerId) ?? null
-    : null;
   const draggingPlayheadRef = useRef(false);
 
   const updatePlayheadFromClientX = (clientX: number) => {
     const rect = timelineRef.current?.getBoundingClientRect();
     if (!rect) return null;
-    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
-    return {
-      clientX,
-      pct,
-      targetPx: TIMELINE_TRACK_CONTENT_INSET_PX + (pct / 100) * widthPx,
-    };
+    const next = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    setPlayhead(next);
+    return TIMELINE_TRACK_CONTENT_INSET_PX + (next / 100) * widthPx;
   };
 
   useEffect(() => {
@@ -289,13 +282,11 @@ export function TimelineTrack({
               trackWidthPx: widthPx,
               timeMs: marker.timeMs,
               isSelected: marker.isSelected,
-              isDragged: dragPreview?.markerId === marker.id,
               timelineRef,
-              getViewportRect,
               getScrollLeft,
               onCommit: onMarkerCommit,
               onPreviewChange: (preview: TimelineMarkerPreview | null) => {
-                dragSessionStore.set(preview);
+                dragPreviewStore.set(preview);
                 onMarkerPreviewChange(preview);
               },
               onSelect: onSelectMarker,
@@ -318,59 +309,32 @@ export function TimelineTrack({
         </div>
       </div>
 
-      {dragPreview && draggedMarker ? (
-        <div
-          className="pointer-events-none fixed z-[70]"
-          style={{
-            left: `${dragPreview.bodyViewportLeftPx}px`,
-            top: `${dragPreview.bodyViewportTopPx}px`,
-            width: `${dragPreview.widthPx}px`,
-            height: `${dragPreview.bodyHeightPx}px`,
-          }}
-        >
-          {draggedMarker.kind === "auto" ? (
-            <TimelineAutoMarkerBody isSelected={draggedMarker.isSelected} />
-          ) : draggedMarker.kind === "static" ? (
-            <TimelineStaticMarkerBody
-              staticAdId={draggedMarker.staticAdId}
-              adById={adById}
-              isSelected={draggedMarker.isSelected}
-            />
-          ) : (
-            <TimelineABMarkerBody isSelected={draggedMarker.isSelected} />
-          )}
-        </div>
-      ) : null}
-
       <TimelinePlayhead
         playheadPx={playheadPx}
         onPointerDown={(event) => {
           (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
           draggingPlayheadRef.current = true;
-          const target = updatePlayheadFromClientX(event.clientX);
-          if (target !== null) {
-            onPlayheadDragStart(target);
+          const targetPx = updatePlayheadFromClientX(event.clientX);
+          if (targetPx !== null) {
+            onPlayheadDragStart(targetPx);
           }
         }}
         onPointerMove={(event) => {
           if (!draggingPlayheadRef.current) return;
-          const target = updatePlayheadFromClientX(event.clientX);
-          if (target !== null) {
-            onPlayheadDragMove(target);
+          const targetPx = updatePlayheadFromClientX(event.clientX);
+          if (targetPx !== null) {
+            onPlayheadDragMove(targetPx);
           }
         }}
         onPointerUp={() => {
-          if (!draggingPlayheadRef.current) return;
           draggingPlayheadRef.current = false;
           onPlayheadDragEnd();
         }}
         onPointerCancel={() => {
-          if (!draggingPlayheadRef.current) return;
           draggingPlayheadRef.current = false;
           onPlayheadDragEnd();
         }}
         onLostPointerCapture={() => {
-          if (!draggingPlayheadRef.current) return;
           draggingPlayheadRef.current = false;
           onPlayheadDragEnd();
         }}

@@ -2,170 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
-
 @layer base {
-  :root {
-    --background: 0 0% 98%;
-    --foreground: 240 6% 16%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 220 11% 13%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 11% 13%;
-
-    --primary: 240 16% 9%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 210 20% 97%;
-    --secondary-foreground: 220 11% 13%;
-
-    --muted: 210 20% 96%;
-    --muted-foreground: 240 4% 46%;
-
-    --accent: 210 20% 96%;
-    --accent-foreground: 220 11% 13%;
-
-    --destructive: 0 79% 68%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 240 6% 90%;
-    --border-strong: 240 5% 83%;
-    --input: 240 6% 90%;
-    --ring: 240 16% 9%;
-
-    --panel: 0 0% 100%;
-    --surface: 0 0% 98%;
-    --surface-subtle: 240 10% 96%;
-    --video-frame: 224 20% 94%;
-    --overlay: 220 20% 15%;
-
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5% 26%;
-    --sidebar-muted: 240 4% 46%;
-    --sidebar-primary: 240 16% 9%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 20% 96%;
-    --sidebar-accent-foreground: 220 11% 13%;
-    --sidebar-border: 220 16% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-    --sidebar-button: 240 16% 9%;
-    --sidebar-button-foreground: 0 0% 100%;
-
-    --positive: 140 46% 49%;
-    --positive-soft: 141 69% 84%;
-    --chart-bg: 132 56% 95%;
-    --notification: 2 91% 64%;
-    --danger: 0 75% 69%;
-    --danger-soft: 0 86% 95%;
-    --success: 140 44% 48%;
-    --success-soft: 126 70% 95%;
-    --success-ring: 140 60% 80%;
-    --brand-dot: 23 95% 57%;
-
-    --tag-auto: 140 73% 84%;
-    --tag-static: 213 89% 87%;
-    --tag-ab: 28 92% 84%;
-
-    --timeline: 0 0% 100%;
-    --timeline-track: 296 72% 91%;
-    --timeline-outline: 240 16% 10%;
-    --timeline-main: 296 76% 80%;
-    --timeline-auto-block: 140 73% 84%;
-    --timeline-static-block: 213 89% 87%;
-    --timeline-static-card: 213 89% 87%;
-    --timeline-static-outline: 221 83% 53%;
-    --timeline-ab-block: 28 92% 84%;
-    --timeline-ab-card: 28 92% 84%;
-    --marker: 3 82% 61%;
-    --marker-foreground: 0 0% 100%;
-
-    --radius: 0.5rem;
-    --shadow-soft: 0 1px 2px hsl(0 0% 0% / 0.05);
-    --shadow-modal: 0 10px 15px hsl(0 0% 0% / 0.1), 0 4px 6px hsl(0 0% 0% / 0.1);
-  }
-
+  :root,
   .dark {
-    --background: 220 18% 10%;
-    --foreground: 210 20% 96%;
-
-    --card: 220 18% 12%;
-    --card-foreground: 210 20% 96%;
-
-    --popover: 220 18% 12%;
-    --popover-foreground: 210 20% 96%;
-
-    --primary: 0 0% 100%;
-    --primary-foreground: 240 16% 9%;
-
-    --secondary: 220 16% 18%;
-    --secondary-foreground: 210 20% 96%;
-
-    --muted: 220 16% 18%;
-    --muted-foreground: 220 10% 70%;
-
-    --accent: 220 16% 18%;
-    --accent-foreground: 210 20% 96%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 220 16% 18%;
-    --border-strong: 220 14% 28%;
-    --input: 220 16% 18%;
-    --ring: 212.7 26.8% 83.9%;
-    --panel: 220 18% 12%;
-    --surface: 220 18% 10%;
-    --surface-subtle: 220 16% 16%;
-    --video-frame: 220 18% 14%;
-    --overlay: 220 20% 5%;
-    --sidebar-background: 220 18% 10%;
-    --sidebar-foreground: 210 20% 96%;
-    --sidebar-muted: 220 10% 70%;
-    --sidebar-primary: 0 0% 100%;
-    --sidebar-primary-foreground: 240 16% 9%;
-    --sidebar-accent: 220 16% 18%;
-    --sidebar-accent-foreground: 210 20% 96%;
-    --sidebar-border: 220 16% 18%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-    --sidebar-button: 0 0% 100%;
-    --sidebar-button-foreground: 240 16% 9%;
-    --positive: 140 46% 49%;
-    --positive-soft: 141 53% 24%;
-    --chart-bg: 140 20% 16%;
-    --notification: 2 91% 64%;
-    --danger: 0 75% 69%;
-    --danger-soft: 0 40% 18%;
-    --success: 140 44% 48%;
-    --success-soft: 140 30% 16%;
-    --success-ring: 140 30% 30%;
-    --brand-dot: 23 95% 57%;
-    --tag-auto: 139 42% 30%;
-    --tag-static: 220 44% 34%;
-    --tag-ab: 37 50% 38%;
-    --timeline: 220 18% 12%;
-    --timeline-track: 294 40% 24%;
-    --timeline-outline: 210 20% 96%;
-    --timeline-main: 295 42% 44%;
-    --timeline-auto-block: 134 32% 38%;
-    --timeline-static-block: 217 48% 42%;
-    --timeline-static-card: 214 40% 40%;
-    --timeline-static-outline: 215 50% 58%;
-    --timeline-ab-block: 36 54% 44%;
-    --timeline-ab-card: 37 54% 44%;
-    --marker: 3 82% 61%;
-    --marker-foreground: 0 0% 100%;
-    --shadow-soft: 0 1px 2px hsl(220 20% 2% / 0.2), 0 8px 24px hsl(220 20% 2% / 0.25);
-    --shadow-modal: 0 18px 60px hsl(220 20% 2% / 0.45), 0 4px 12px hsl(220 20% 2% / 0.3);
+    --background: 240 9% 2%;
+    --foreground: 240 7% 91%;
+    --card: 220 12% 5%;
+    --card-foreground: 240 7% 91%;
+    --popover: 225 11% 7%;
+    --popover-foreground: 240 7% 91%;
+    --primary: 104 100% 74%;
+    --primary-foreground: 0 0% 0%;
+    --secondary: 225 11% 7%;
+    --secondary-foreground: 240 5% 96%;
+    --muted: 228 8% 12%;
+    --muted-foreground: 227 4% 56%;
+    --accent: 144 33% 18%;
+    --accent-foreground: 104 100% 74%;
+    --destructive: 3 100% 67%;
+    --destructive-foreground: 0 0% 0%;
+    --border: 228 8% 12%;
+    --border-strong: 227 10% 18%;
+    --input: 228 8% 12%;
+    --ring: 104 100% 74%;
+    --panel: 220 12% 5%;
+    --surface: 240 9% 2%;
+    --surface-subtle: 225 11% 7%;
+    --video-frame: 225 11% 7%;
+    --overlay: 0 0% 0%;
+    --sidebar-background: 220 12% 5%;
+    --sidebar-foreground: 240 7% 91%;
+    --sidebar-muted: 227 4% 56%;
+    --sidebar-primary: 104 100% 74%;
+    --sidebar-primary-foreground: 0 0% 0%;
+    --sidebar-accent: 144 33% 18%;
+    --sidebar-accent-foreground: 104 100% 74%;
+    --sidebar-border: 228 8% 12%;
+    --sidebar-ring: 104 100% 74%;
+    --sidebar-button: 104 100% 74%;
+    --sidebar-button-foreground: 0 0% 0%;
+    --positive: 104 100% 74%;
+    --positive-soft: 144 33% 18%;
+    --chart-bg: 135 21% 12%;
+    --notification: 3 100% 67%;
+    --danger: 3 100% 67%;
+    --danger-soft: 3 42% 14%;
+    --success: 104 100% 74%;
+    --success-soft: 135 21% 12%;
+    --success-ring: 144 33% 24%;
+    --brand-dot: 104 100% 74%;
+    --tag-auto: 144 33% 18%;
+    --tag-static: 222 38% 24%;
+    --tag-ab: 41 48% 22%;
+    --timeline: 220 12% 5%;
+    --timeline-track: 225 11% 7%;
+    --timeline-outline: 227 10% 18%;
+    --timeline-main: 144 33% 18%;
+    --timeline-auto-block: 104 100% 74%;
+    --timeline-static-block: 222 38% 24%;
+    --timeline-static-card: 222 100% 74%;
+    --timeline-static-outline: 222 100% 74%;
+    --timeline-ab-block: 41 48% 22%;
+    --timeline-ab-card: 41 100% 59%;
+    --marker: 3 100% 67%;
+    --marker-foreground: 0 0% 0%;
+    --radius: 0.875rem;
+    --shadow-soft: 0 8px 32px hsl(0 0% 0% / 0.45);
+    --shadow-modal: 0 24px 80px hsl(0 0% 0% / 0.65);
   }
 }
 
 @layer base {
   * {
     @apply border-border;
+  }
+
+  ::selection {
+    background: #18251c;
+    color: #9dff7a;
   }
 
   .ads-scrollbar-hidden {
@@ -177,7 +91,10 @@ All colors MUST be HSL.
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
+    background-image:
+      radial-gradient(circle at top, rgba(157, 255, 122, 0.08), transparent 34%),
+      radial-gradient(circle at center, transparent 0%, rgba(0, 0, 0, 0.52) 100%);
     font-feature-settings: "liga" 1, "kern" 1;
   }
 }

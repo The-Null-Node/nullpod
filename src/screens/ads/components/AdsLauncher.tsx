@@ -18,14 +18,14 @@ export function AdsLauncher() {
     <div className="mx-auto flex min-h-full w-full max-w-[var(--ads-page-max)] flex-col px-[var(--ads-page-px)] py-[var(--ads-page-py)]">
       <div className="mb-[var(--ads-gap-y)] flex items-center justify-between gap-4">
         <div>
-          <p className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="font-mono text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.18em] text-null-green">
             Episodes
           </p>
           <h1 className="mt-3 max-w-[42rem] text-[length:var(--ads-title-size)] font-bold leading-[var(--ads-title-leading)] tracking-tight text-foreground">
-            Pick an episode to open the full ads editor workspace.
+            Open an episode and shape its ad timeline.
           </h1>
           <p className="mt-3 max-w-[44rem] text-[length:var(--ads-body-size)] font-semibold leading-[calc(var(--ads-body-leading)+2px)] text-muted-foreground">
-            Start from the real seeded podcast line, then place markers, open the ad library modal, and work inside the timeline editor.
+            Place dynamic markers, compare creative, and preview the composed stream from one control surface.
           </p>
         </div>
         <div className="hidden shrink-0 rounded-full border border-border bg-panel px-4 py-2 text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground xl:block">

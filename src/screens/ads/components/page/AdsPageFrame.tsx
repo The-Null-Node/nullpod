@@ -17,7 +17,7 @@ export function AdsPageFrame({
     <div className="mx-auto flex min-h-full w-full max-w-[var(--ads-page-max)] flex-col px-[var(--ads-page-px)] py-[var(--ads-page-py)]">
       <div className="mb-[var(--ads-gap-y)] flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="font-mono text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.18em] text-null-green">
             {eyebrow}
           </p>
           <h1 className="mt-3 max-w-[42rem] text-[length:var(--ads-title-size)] font-bold leading-[var(--ads-title-leading)] tracking-tight text-foreground">

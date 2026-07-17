@@ -17,7 +17,7 @@ export function SidebarUtilitySection() {
       <div className="flex w-full items-center justify-between gap-3 text-sidebar-foreground">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <SidebarDemoModeIcon className="h-[var(--ads-size-22)] w-[var(--ads-size-22w)] shrink-0" />
-          <span className="whitespace-nowrap">Demo mode</span>
+          <span className="whitespace-nowrap">Live preview</span>
         </div>
         <Switch
           checked={isDemoModeOn}

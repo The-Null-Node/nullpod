@@ -1,10 +1,4 @@
-import type {
-  AdAsset,
-  AdMarker,
-  PlaybackPlan,
-  PlaybackSegment,
-  VideoAsset,
-} from "@/types/domain";
+import type { AdAsset, AdMarker, PlaybackPlan, PlaybackSegment, VideoAsset } from "@/types/domain";
 
 export type ResolvedMarkerAsset = {
   marker: AdMarker;
@@ -29,11 +23,7 @@ export const buildPlaybackPlan = (
   let cursorCompositionMs = 0;
 
   for (const { marker, asset } of sortedMarkers) {
-    const markerSourceTimeMs = clamp(
-      marker.timeMs,
-      cursorSourceMs,
-      mainAsset.durationMs,
-    );
+    const markerSourceTimeMs = clamp(marker.timeMs, cursorSourceMs, mainAsset.durationMs);
 
     if (markerSourceTimeMs > cursorSourceMs) {
       const episodeDurationMs = markerSourceTimeMs - cursorSourceMs;
@@ -126,7 +116,7 @@ export const getResolvedAdForMarker = (
     const preferred = preferredAdSelections?.[marker.id];
     if (preferred && byId[preferred]) return byId[preferred];
     const fallback = marker.abAdIds?.[0];
-    return fallback ? (byId[fallback] ?? null) : null;
+    return fallback ? byId[fallback] ?? null : null;
   }
 
   const preferred = preferredAdSelections?.[marker.id];
@@ -161,9 +151,7 @@ export const getPlaybackSegmentAtTime = (
       (segment) =>
         boundedTimeMs >= segment.compositionStartMs &&
         boundedTimeMs < segment.compositionEndMs,
-    ) ??
-    plan.segments.at(-1) ??
-    null
+    ) ?? plan.segments.at(-1) ?? null
   );
 };
 
@@ -218,8 +206,7 @@ export const getCompositionTimeFromSourceTime = (
 
     if (roundedSourceTimeMs <= segment.sourceEndMs) {
       return clamp(
-        segment.compositionStartMs +
-          (roundedSourceTimeMs - segment.sourceStartMs),
+        segment.compositionStartMs + (roundedSourceTimeMs - segment.sourceStartMs),
         segment.compositionStartMs,
         segment.compositionEndMs,
       );
@@ -254,76 +241,4 @@ export const getCompositionTimeForMarker = (
   }
 
   return getCompositionTimeFromSourceTime(plan, fallbackSourceTimeMs);
-};
-
-export const resolveMarkerCompositionStartsToSourceTimes = ({
-  mainAsset,
-  markers,
-  adAssets,
-  playbackPlan,
-  preferredAdSelections,
-  updates,
-}: {
-  mainAsset: VideoAsset;
-  markers: AdMarker[];
-  adAssets: AdAsset[];
-  playbackPlan: PlaybackPlan;
-  preferredAdSelections?: Record<string, string>;
-  updates: Array<{ id: string; compositionStartMs: number }>;
-}) => {
-  const updatedMarkerIds = new Set(updates.map((update) => update.id));
-  const lookupPlan = buildPlaybackPlanForMarkers(
-    mainAsset,
-    markers.filter((marker) => !updatedMarkerIds.has(marker.id)),
-    adAssets,
-    preferredAdSelections,
-  );
-  const markerById = new Map(markers.map((marker) => [marker.id, marker]));
-  const durationByMarkerId = new Map(
-    updates.map((update) => {
-      const existingSegment = playbackPlan.segments.find(
-        (segment) => segment.markerId === update.id,
-      );
-      if (existingSegment) {
-        return [
-          update.id,
-          existingSegment.compositionEndMs - existingSegment.compositionStartMs,
-        ] as const;
-      }
-
-      const marker = markerById.get(update.id);
-      const asset = marker
-        ? getResolvedAdForMarker(adAssets, marker, preferredAdSelections)
-        : null;
-      return [update.id, Math.max(asset?.durationMs ?? 0, 0)] as const;
-    }),
-  );
-
-  const sourceTimeById = new Map<string, number>();
-  let insertedDurationBeforeMs = 0;
-
-  updates
-    .slice()
-    .sort((a, b) => a.compositionStartMs - b.compositionStartMs)
-    .forEach((update) => {
-      const lookupCompositionStartMs = Math.max(
-        0,
-        update.compositionStartMs - insertedDurationBeforeMs,
-      );
-      sourceTimeById.set(
-        update.id,
-        Math.floor(
-          getSourceTimeFromCompositionTime(
-            lookupPlan,
-            lookupCompositionStartMs,
-          ),
-        ),
-      );
-      insertedDurationBeforeMs += durationByMarkerId.get(update.id) ?? 0;
-    });
-
-  return updates.map((update) => ({
-    id: update.id,
-    timeMs: sourceTimeById.get(update.id) ?? 0,
-  }));
 };

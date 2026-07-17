@@ -18,8 +18,6 @@ export type LibraryAd = {
   meta: string;
   brand: string;
   series: string;
-  createdAt: string;
-  creatorLabel: string;
   image: string;
   selected?: boolean;
 };
@@ -72,22 +70,15 @@ export type TimelineMarkerPreview = {
   markerId: string;
   rawStartPct: number;
   rawStartPx: number;
-  pointerViewportPx: number;
-  bodyViewportLeftPx: number;
-  bodyViewportTopPx: number;
-  bodyHeightPx: number;
-  resolvedStartPct: number;
-  resolvedStartPx: number;
   widthPx: number;
   endPx: number;
   direction: "left" | "right" | null;
   anchorTrail: TimelinePreviewAnchor[];
-  resolvedAnchor: TimelinePreviewAnchor | null;
 };
 
 export type TimelineDragViewportPreview = {
   markerId: string;
-  pointerViewportPx: number;
+  rawCenterPx: number;
 };
 
 // Marker components share drag/snap interactions, but keep their own data
@@ -99,21 +90,19 @@ export type BaseTimelineMarkerProps = {
   trackWidthPx: number;
   timeMs: number;
   isSelected: boolean;
-  isDragged: boolean;
   timelineRef: RefObject<HTMLDivElement | null>;
-  getViewportRect: () => DOMRect | null;
   getScrollLeft: () => number;
-  onCommit: (preview: TimelineMarkerPreview) => void;
+  onCommit: (
+    id: string,
+    rawStartPct: number,
+    anchorTrail: TimelinePreviewAnchor[],
+  ) => void;
   onPreviewChange: (preview: TimelineMarkerPreview | null) => void;
   onSelect: (id: string) => void;
   onInteractionStart: (markerId: string) => void;
   onInteractionEnd: (markerId: string) => void;
   clampPreviewPosition: (id: string, desiredPosition: number) => number;
-  getPreviewAnchor: (
-    id: string,
-    rawStartPct: number,
-    direction: "left" | "right" | null,
-  ) => TimelinePreviewAnchor | null;
+  getPreviewAnchor: (id: string, rawStartPct: number) => TimelinePreviewAnchor | null;
 };
 
 export type TimelineAutoMarkerProps = BaseTimelineMarkerProps & {

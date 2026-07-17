@@ -11,7 +11,7 @@ type DatabaseState = {
 };
 
 declare global {
-  var __videopodDb: DatabaseState | undefined;
+  var __nullpodDb: DatabaseState | undefined;
 }
 
 const createDatabase = (): DatabaseState => {
@@ -26,10 +26,10 @@ const createDatabase = (): DatabaseState => {
   return { sqlite, db };
 };
 
-export const databaseState = globalThis.__videopodDb ?? createDatabase();
+export const databaseState = globalThis.__nullpodDb ?? createDatabase();
 
 if (process.env.NODE_ENV !== "production") {
-  globalThis.__videopodDb = databaseState;
+  globalThis.__nullpodDb = databaseState;
 }
 
 export const sqlite = databaseState.sqlite;

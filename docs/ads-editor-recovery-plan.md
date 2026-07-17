@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This file is the working source of truth for recovering the current `videopod` ads editor and related import/media flows.
+This file is the working source of truth for recovering the current `nullpod` ads editor and related import/media flows.
 
 Use this plan as the reference before each implementation batch.
 
@@ -46,7 +46,7 @@ Recover the current regressions in:
 
 - `AdsSidebar.tsx` is still the old monolithic sidebar.
 - Lucide nav icons are still in use instead of the custom Figma-matched icons.
-- Weekly Plays and Demo mode are still not wired in the recovered structure.
+- Weekly Plays and Live preview are still not wired in the recovered structure.
 
 ### Overlay / Library Flow
 
@@ -260,13 +260,13 @@ Work:
 - Rewire the custom sidebar icons instead of Lucide icons.
 - Add the missing sidebar sizing tokens used by the extracted sections.
 - Keep Weekly Plays separate from the lower utility group.
-- Keep Demo mode in the lower utility section using the real `Switch`.
+- Keep Live preview in the lower utility section using the real `Switch`.
 
 Exit criteria:
 
 - Sidebar layout matches the recovered grouping.
 - Nav icons are the custom SVG icons.
-- Weekly Plays and Demo mode are in their intended sections.
+- Weekly Plays and Live preview are in their intended sections.
 
 Completed work:
 
@@ -451,7 +451,7 @@ Run these checks as the corresponding diffs land:
 - Dropping a marker leaves it where the preview showed it.
 - Dragging left-to-right over another marker does not trigger premature snap.
 - After a drop, the playback plan and visible marker positions do not flicker.
-- Weekly Plays, Demo mode, and sidebar icons match the recovered structure.
+- Weekly Plays, Live preview, and sidebar icons match the recovered structure.
 - Marker grips and playhead grip match the intended final look.
 - A/B results follow the user's selected ad order.
 - Waveform generation works for ready HLS-backed assets.

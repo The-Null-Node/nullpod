@@ -16,20 +16,20 @@ type RenderableSource = {
 };
 
 const getRenderableSource = (asset: VideoAsset): RenderableSource | null => {
-  if (asset.playbackHlsUrl) {
-    return { type: "playbackHlsUrl", url: asset.playbackHlsUrl };
-  }
-
-  if (asset.streamUrl) {
-    return { type: "streamUrl", url: asset.streamUrl };
+  if (asset.downloadUrl) {
+    return { type: "downloadUrl", url: asset.downloadUrl };
   }
 
   if (asset.sourceUrl) {
     return { type: "sourceUrl", url: asset.sourceUrl };
   }
 
-  if (asset.downloadUrl) {
-    return { type: "downloadUrl", url: asset.downloadUrl };
+  if (asset.playbackHlsUrl) {
+    return { type: "playbackHlsUrl", url: asset.playbackHlsUrl };
+  }
+
+  if (asset.streamUrl) {
+    return { type: "streamUrl", url: asset.streamUrl };
   }
 
   return null;
@@ -260,6 +260,15 @@ export class LocalWaveformService {
       );
     }
 
+    const downloadUrl =
+      asset.downloadUrl ??
+      (await this.videoProvider.ensureDownload(asset.providerAssetId));
+    console.log("[waveform] analysis:download", {
+      assetId: asset.id,
+      providerAssetId: asset.providerAssetId,
+      usedExistingDownload: Boolean(asset.downloadUrl),
+      hasDownloadUrl: Boolean(downloadUrl),
+    });
     const updated = await this.dataStore.updateVideoAsset({
       id: asset.id,
       durationMs: synced.durationMs || asset.durationMs,
@@ -268,7 +277,7 @@ export class LocalWaveformService {
       playbackDashUrl: synced.playbackDashUrl,
       previewUrl: synced.previewUrl,
       thumbnailUrl: synced.thumbnailUrl ?? asset.thumbnailUrl,
-      downloadUrl: asset.downloadUrl,
+      downloadUrl,
       metadata: synced.metadata,
     });
 
@@ -277,10 +286,7 @@ export class LocalWaveformService {
       providerAssetId: asset.providerAssetId,
       durationMs: updated?.durationMs ?? asset.durationMs,
       ingestStatus: updated?.ingestStatus ?? asset.ingestStatus,
-      hasPlaybackHlsUrl: Boolean(
-        updated?.playbackHlsUrl ?? synced.playbackHlsUrl,
-      ),
-      hasDownloadUrl: Boolean(updated?.downloadUrl ?? asset.downloadUrl),
+      hasDownloadUrl: Boolean(updated?.downloadUrl ?? downloadUrl),
     });
 
     return updated ?? asset;

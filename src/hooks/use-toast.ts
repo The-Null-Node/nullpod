@@ -19,27 +19,28 @@ function genId() {
   return count.toString();
 }
 
-type ActionType =
-  | "ADD_TOAST"
-  | "UPDATE_TOAST"
-  | "DISMISS_TOAST"
-  | "REMOVE_TOAST";
+type ActionType = {
+  ADD_TOAST: "ADD_TOAST";
+  UPDATE_TOAST: "UPDATE_TOAST";
+  DISMISS_TOAST: "DISMISS_TOAST";
+  REMOVE_TOAST: "REMOVE_TOAST";
+};
 
 type Action =
   | {
-      type: Extract<ActionType, "ADD_TOAST">;
+      type: ActionType["ADD_TOAST"];
       toast: ToasterToast;
     }
   | {
-      type: Extract<ActionType, "UPDATE_TOAST">;
+      type: ActionType["UPDATE_TOAST"];
       toast: Partial<ToasterToast>;
     }
   | {
-      type: Extract<ActionType, "DISMISS_TOAST">;
+      type: ActionType["DISMISS_TOAST"];
       toastId?: ToasterToast["id"];
     }
   | {
-      type: Extract<ActionType, "REMOVE_TOAST">;
+      type: ActionType["REMOVE_TOAST"];
       toastId?: ToasterToast["id"];
     };
 

@@ -1,182 +1,284 @@
 "use client";
 
-import Image from "next/image";
-import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { AdsSectionCard } from "@/screens/ads/components/page/AdsSectionCard";
-import { UploadMediaModal } from "@/screens/ads/components/media/UploadMediaModal";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-const formatDuration = (durationMs: number) => {
-  const totalSeconds = Math.floor(durationMs / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
-};
-
-const formatCreatedAt = (createdAt: string) => {
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) {
-    return createdAt;
-  }
-
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-};
-
-const getLinkedRecordLabel = (asset: Awaited<ReturnType<typeof api.getAssetLibrary>>[number]) => {
-  if (asset.linkedEpisode) {
-    return `Episode: ${asset.linkedEpisode.title}`;
-  }
-
-  if (asset.linkedAd) {
-    return `Ad: ${asset.linkedAd.title}`;
-  }
-
-  if (asset.podcast) {
-    return `Podcast: ${asset.podcast.name}`;
-  }
-
-  return "Unlinked";
-};
+type UploadTarget = "asset-only" | "new-ad" | "existing-ad" | "new-episode";
 
 export default function ImportPage() {
-  const { data: assets, isLoading, error } = useQuery({
-    queryKey: ["asset-library"],
-    queryFn: api.getAssetLibrary,
+  const queryClient = useQueryClient();
+  const [assetTitle, setAssetTitle] = useState("");
+  const [assetDescription, setAssetDescription] = useState("");
+  const [target, setTarget] = useState<UploadTarget>("asset-only");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [existingAdId, setExistingAdId] = useState("");
+  const [podcastId, setPodcastId] = useState("");
+  const [sourceId, setSourceId] = useState("");
+  const [brand, setBrand] = useState("");
+  const [campaign, setCampaign] = useState("");
+  const [episodeNumber, setEpisodeNumber] = useState("");
+
+  const { data: adLibrary } = useQuery({
+    queryKey: ["ad-library"],
+    queryFn: api.getAdLibrary,
+  });
+  const { data: podcasts } = useQuery({
+    queryKey: ["podcasts"],
+    queryFn: api.getPodcasts,
+  });
+  const { data: sources } = useQuery({
+    queryKey: ["sources"],
+    queryFn: api.getSources,
   });
 
-  const summary = useMemo(() => {
-    const assetLibrary = assets ?? [];
-    return {
-      total: assetLibrary.length,
-      ready: assetLibrary.filter((asset) => asset.ingestStatus === "ready").length,
-      podcast: assetLibrary.filter((asset) => asset.kind === "podcast").length,
-      ad: assetLibrary.filter((asset) => asset.kind === "ad").length,
-    };
-  }, [assets]);
+  const uploadMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedFile) {
+        throw new Error("Select a file first");
+      }
+
+      const assetKind = target === "new-episode" ? "podcast" : "ad";
+      const { asset, uploadUrl } = await api.createDirectUpload({
+        kind: assetKind,
+        title: assetTitle,
+        description: assetDescription || null,
+      });
+
+      const uploadResponse = await fetch(uploadUrl, {
+        method: "POST",
+        body: selectedFile,
+        headers: {
+          "Content-Type": selectedFile.type || "application/octet-stream",
+        },
+      });
+      if (!uploadResponse.ok) {
+        throw new Error(`Upload failed: ${uploadResponse.status}`);
+      }
+
+      const syncedAsset = await api.syncVideoAsset(asset.id, true).catch(() => asset);
+
+      if (target === "existing-ad") {
+        if (!existingAdId) {
+          throw new Error("Select an existing ad");
+        }
+        await api.attachAssetToAd(existingAdId, {
+          videoAssetId: syncedAsset.id,
+          label: assetTitle,
+          isPrimary: false,
+        });
+      }
+
+      if (target === "new-ad") {
+        if (!sourceId || !brand || !campaign) {
+          throw new Error("Source, brand, and campaign are required for a new ad");
+        }
+        const ad = await api.createAd({
+          sourceId,
+          podcastId: podcastId || null,
+          title: assetTitle,
+          description: assetDescription || null,
+          brand,
+          campaign,
+        });
+        await api.attachAssetToAd(ad.id, {
+          videoAssetId: syncedAsset.id,
+          label: assetTitle,
+          isPrimary: true,
+        });
+      }
+
+      if (target === "new-episode") {
+        await api.createEpisode({
+          podcastId: podcastId || null,
+          title: assetTitle,
+          description: assetDescription || null,
+          episodeNumber: episodeNumber ? Number(episodeNumber) : null,
+          thumbnailUrl: syncedAsset.thumbnailUrl,
+          durationMs: syncedAsset.durationMs,
+          mainVideoAssetId: syncedAsset.id,
+          status: "draft",
+        });
+      }
+
+      return syncedAsset;
+    },
+    onSuccess: async () => {
+      setAssetTitle("");
+      setAssetDescription("");
+      setSelectedFile(null);
+      setExistingAdId("");
+      setPodcastId("");
+      setSourceId("");
+      setBrand("");
+      setCampaign("");
+      setEpisodeNumber("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["asset-library"] }),
+        queryClient.invalidateQueries({ queryKey: ["ad-library"] }),
+        queryClient.invalidateQueries({ queryKey: ["episode-library"] }),
+      ]);
+    },
+  });
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-[var(--ads-page-max)] flex-col gap-[var(--ads-gap-y)] px-[var(--ads-page-px)] py-[var(--ads-page-py)]">
-      <section className="flex flex-col gap-5 rounded-3xl border border-border bg-panel px-6 py-5 shadow-soft xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Import
-            </p>
-            <div className="rounded-full border border-border bg-background px-4 py-2 text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {summary.total} asset{summary.total === 1 ? "" : "s"} in library
-            </div>
-          </div>
-          <h1 className="mt-3 max-w-[42rem] text-[length:var(--ads-title-size)] font-bold leading-[var(--ads-title-leading)] tracking-tight text-foreground">
-            Upload and organize media
-          </h1>
-          <p className="mt-3 max-w-[44rem] text-[length:var(--ads-body-size)] font-semibold leading-[calc(var(--ads-body-leading)+2px)] text-muted-foreground">
-            Bring new video into the catalog, wait for stream readiness, and only then link it to an episode or ad.
-          </p>
-        </div>
-        <div className="shrink-0">
-          <UploadMediaModal />
-        </div>
+    <div className="space-y-8 p-6 sm:p-8">
+      <section>
+        <p className="text-sm font-medium text-muted-foreground">Import</p>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Upload media</h1>
+        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+          Upload a file into the asset catalog, then optionally create a new ad or episode record from it.
+        </p>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Total assets" value={summary.total} />
-        <SummaryCard label="Ready to use" value={summary.ready} />
-        <SummaryCard label="Podcast masters" value={summary.podcast} />
-        <SummaryCard label="Ad assets" value={summary.ad} />
-      </section>
+      <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-foreground">Asset title</label>
+            <input
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+              value={assetTitle}
+              onChange={(event) => setAssetTitle(event.target.value)}
+              placeholder="Episode 506 master"
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-foreground">Target</label>
+            <select
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+              value={target}
+              onChange={(event) => setTarget(event.target.value as UploadTarget)}
+            >
+              <option value="asset-only">Asset only</option>
+              <option value="new-ad">Create new ad</option>
+              <option value="existing-ad">Attach to existing ad</option>
+              <option value="new-episode">Create new episode</option>
+            </select>
+          </div>
+          <div className="space-y-2 lg:col-span-2">
+            <label className="text-sm font-medium text-foreground">Description</label>
+            <textarea
+              className="min-h-24 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+              value={assetDescription}
+              onChange={(event) => setAssetDescription(event.target.value)}
+              placeholder="Notes about this upload"
+            />
+          </div>
+          <div className="space-y-2 lg:col-span-2">
+            <label className="text-sm font-medium text-foreground">File</label>
+            <input
+              type="file"
+              accept="video/*"
+              onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+            />
+          </div>
 
-      <AdsSectionCard
-        title="All media"
-        description="Every imported asset, its ingest status, and the record it currently feeds."
-      >
-        {isLoading ? (
-          <div className="text-[length:var(--ads-body-size)] font-semibold text-muted-foreground">
-            Loading media library...
-          </div>
-        ) : error ? (
-          <div className="text-[length:var(--ads-body-size)] font-semibold text-destructive">
-            {error instanceof Error ? error.message : "Unable to load media library."}
-          </div>
-        ) : assets && assets.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] text-left text-sm">
-              <thead className="bg-muted/40 text-muted-foreground">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Media</th>
-                  <th className="px-5 py-3 font-medium">Kind</th>
-                  <th className="px-5 py-3 font-medium">Owner</th>
-                  <th className="px-5 py-3 font-medium">Uploader</th>
-                  <th className="px-5 py-3 font-medium">Linked record</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Duration</th>
-                  <th className="px-5 py-3 font-medium">Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {assets.map((asset) => (
-                  <tr key={asset.id} className="border-t border-border align-top">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg bg-muted">
-                          <Image
-                            src={asset.thumbnailUrl}
-                            alt={asset.title}
-                            fill
-                            sizes="64px"
-                            className="object-cover"
-                            unoptimized
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="truncate font-semibold text-foreground">
-                            {asset.title}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {asset.id}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 uppercase">{asset.kind}</td>
-                    <td className="px-5 py-4">{asset.owner.name}</td>
-                    <td className="px-5 py-4">{asset.uploadedBy.name}</td>
-                    <td className="px-5 py-4">{getLinkedRecordLabel(asset)}</td>
-                    <td className="px-5 py-4">
-                      <span className="rounded-full border border-border bg-background px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-foreground">
-                        {asset.ingestStatus}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4">{formatDuration(asset.durationMs)}</td>
-                    <td className="px-5 py-4">{formatCreatedAt(asset.createdAt)}</td>
-                  </tr>
+          {(target === "new-ad" || target === "new-episode") && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-foreground">Podcast</label>
+              <select
+                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                value={podcastId}
+                onChange={(event) => setPodcastId(event.target.value)}
+              >
+                <option value="">Select podcast</option>
+                {podcasts?.map((podcast) => (
+                  <option key={podcast.id} value={podcast.id}>
+                    {podcast.name}
+                  </option>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="py-4 text-center text-[length:var(--ads-body-size)] font-semibold text-muted-foreground">
-            No media has been imported yet.
-          </div>
-        )}
-      </AdsSectionCard>
-    </div>
-  );
-}
+              </select>
+            </div>
+          )}
 
-function SummaryCard({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-2xl border border-border bg-panel p-5 shadow-soft">
-      <div className="text-[length:var(--ads-small-size)] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </div>
-      <div className="mt-3 text-[28px] font-bold leading-none tracking-tight text-foreground">
-        {value}
-      </div>
+          {target === "new-ad" && (
+            <>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Source</label>
+                <select
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                  value={sourceId}
+                  onChange={(event) => setSourceId(event.target.value)}
+                >
+                  <option value="">Select source</option>
+                  {sources?.map((source) => (
+                    <option key={source.id} value={source.id}>
+                      {source.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Brand</label>
+                <input
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                  value={brand}
+                  onChange={(event) => setBrand(event.target.value)}
+                  placeholder="Signal Labs"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Campaign</label>
+                <input
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                  value={campaign}
+                  onChange={(event) => setCampaign(event.target.value)}
+                  placeholder="Pod 3"
+                />
+              </div>
+            </>
+          )}
+
+          {target === "existing-ad" && (
+            <div className="space-y-2 lg:col-span-2">
+              <label className="text-sm font-medium text-foreground">Existing ad</label>
+              <select
+                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                value={existingAdId}
+                onChange={(event) => setExistingAdId(event.target.value)}
+              >
+                <option value="">Select ad</option>
+                {adLibrary?.map((ad) => (
+                  <option key={ad.id} value={ad.id}>
+                    {ad.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {target === "new-episode" && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-foreground">Episode number</label>
+              <input
+                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                value={episodeNumber}
+                onChange={(event) => setEpisodeNumber(event.target.value)}
+                placeholder="506"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="mt-5 flex items-center gap-3">
+          <button
+            className="rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => uploadMutation.mutate()}
+            disabled={!selectedFile || !assetTitle || uploadMutation.isPending}
+          >
+            {uploadMutation.isPending ? "Uploading..." : "Upload"}
+          </button>
+          {uploadMutation.isSuccess && (
+            <span className="text-sm text-muted-foreground">Upload complete.</span>
+          )}
+          {uploadMutation.isError && (
+            <span className="text-sm text-destructive">
+              {uploadMutation.error instanceof Error ? uploadMutation.error.message : "Upload failed"}
+            </span>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

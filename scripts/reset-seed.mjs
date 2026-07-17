@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const dbPath =
-  process.env.VIDEOPOD_DATABASE_PATH ??
-  path.join(process.cwd(), "data", "videopod.sqlite");
+  process.env.NULLPOD_DATABASE_PATH ??
+  path.join(process.cwd(), "data", "nullpod.sqlite");
 
 const relatedPaths = [dbPath, `${dbPath}-shm`, `${dbPath}-wal`];
 

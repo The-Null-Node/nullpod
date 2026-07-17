@@ -1,6 +1,5 @@
-import { Manrope } from "next/font/google";
+import { Inter } from "next/font/google";
 
-export const adsManrope = Manrope({
+export const adsSans = Inter({
   subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
 });

@@ -2,40 +2,11 @@ type SvgProps = {
   className?: string;
 };
 
-const GRIP_DOT_POSITIONS = [
-  [6, 3.33335],
-  [6, 7.99998],
-  [6, 12.6667],
-  [10, 3.33335],
-  [10, 7.99998],
-  [10, 12.6667],
-] as const;
-
-const MARKER_GRIP_OUTER_OPACITY = 1;
-const GRIP_INNER_CUTOUT_RADIUS = 0.945;
-
-const buildGripRingPath = (
-  cx: number,
-  cy: number,
-  outerRadius: number,
-  innerRadius: number,
-) =>
-  [
-    `M ${cx} ${cy - outerRadius}`,
-    `a ${outerRadius} ${outerRadius} 0 1 0 0 ${outerRadius * 2}`,
-    `a ${outerRadius} ${outerRadius} 0 1 0 0 ${-outerRadius * 2}`,
-    `M ${cx} ${cy - innerRadius}`,
-    `a ${innerRadius} ${innerRadius} 0 1 0 0 ${innerRadius * 2}`,
-    `a ${innerRadius} ${innerRadius} 0 1 0 0 ${-innerRadius * 2}`,
-  ].join(" ");
-
 export function GripVerticalDots({
   className,
   stroke,
-  strokeWidth: _strokeWidth,
+  strokeWidth,
 }: SvgProps & { stroke: string; strokeWidth: number }) {
-  void _strokeWidth;
-
   return (
     <svg
       className={className}
@@ -46,16 +17,12 @@ export function GripVerticalDots({
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      {GRIP_DOT_POSITIONS.map(([cx, cy]) => (
-        <path
-          key={`${cx}-${cy}`}
-          d={buildGripRingPath(cx, cy, 2.1, GRIP_INNER_CUTOUT_RADIUS)}
-          fill={stroke}
-          fillOpacity={MARKER_GRIP_OUTER_OPACITY}
-          fillRule="evenodd"
-          clipRule="evenodd"
-        />
-      ))}
+      <path d="M5.99992 8.66665C6.36811 8.66665 6.66659 8.36817 6.66659 7.99998C6.66659 7.63179 6.36811 7.33331 5.99992 7.33331C5.63173 7.33331 5.33325 7.63179 5.33325 7.99998C5.33325 8.36817 5.63173 8.66665 5.99992 8.66665Z" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5.99992 4.00002C6.36811 4.00002 6.66659 3.70154 6.66659 3.33335C6.66659 2.96516 6.36811 2.66669 5.99992 2.66669C5.63173 2.66669 5.33325 2.96516 5.33325 3.33335C5.33325 3.70154 5.63173 4.00002 5.99992 4.00002Z" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5.99992 13.3333C6.36811 13.3333 6.66659 13.0349 6.66659 12.6667C6.66659 12.2985 6.36811 12 5.99992 12C5.63173 12 5.33325 12.2985 5.33325 12.6667C5.33325 13.0349 5.63173 13.3333 5.99992 13.3333Z" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.99992 8.66665C10.3681 8.66665 10.6666 8.36817 10.6666 7.99998C10.6666 7.63179 10.3681 7.33331 9.99992 7.33331C9.63173 7.33331 9.33325 7.63179 9.33325 7.99998C9.33325 8.36817 9.63173 8.66665 9.99992 8.66665Z" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.99992 4.00002C10.3681 4.00002 10.6666 3.70154 10.6666 3.33335C10.6666 2.96516 10.3681 2.66669 9.99992 2.66669C9.63173 2.66669 9.33325 2.96516 9.33325 3.33335C9.33325 3.70154 9.63173 4.00002 9.99992 4.00002Z" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.99992 13.3333C10.3681 13.3333 10.6666 13.0349 10.6666 12.6667C10.6666 12.2985 10.3681 12 9.99992 12C9.63173 12 9.33325 12.2985 9.33325 12.6667C9.33325 13.0349 9.63173 13.3333 9.99992 13.3333Z" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -71,15 +38,18 @@ export function PlayheadGripIcon({ className }: SvgProps) {
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      {GRIP_DOT_POSITIONS.map(([cx, cy]) => (
-        <path
-          key={`${cx}-${cy}`}
-          d={buildGripRingPath(cx, cy, 2.15, GRIP_INNER_CUTOUT_RADIUS)}
-          fill="#FAFAFA"
-          fillRule="evenodd"
-          clipRule="evenodd"
-        />
-      ))}
+      <circle cx="6" cy="3.33335" r="0.66667" fill="#EF4444" />
+      <circle cx="6" cy="7.99998" r="0.66667" fill="#EF4444" />
+      <circle cx="6" cy="12.6667" r="0.66667" fill="#EF4444" />
+      <circle cx="10" cy="3.33335" r="0.66667" fill="#EF4444" />
+      <circle cx="10" cy="7.99998" r="0.66667" fill="#EF4444" />
+      <circle cx="10" cy="12.6667" r="0.66667" fill="#EF4444" />
+      <path d="M5.99992 8.66665C6.36811 8.66665 6.66659 8.36817 6.66659 7.99998C6.66659 7.63179 6.36811 7.33331 5.99992 7.33331C5.63173 7.33331 5.33325 7.63179 5.33325 7.99998C5.33325 8.36817 5.63173 8.66665 5.99992 8.66665Z" stroke="#FAFAFA" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5.99992 4.00002C6.36811 4.00002 6.66659 3.70154 6.66659 3.33335C6.66659 2.96516 6.36811 2.66669 5.99992 2.66669C5.63173 2.66669 5.33325 2.96516 5.33325 3.33335C5.33325 3.70154 5.63173 4.00002 5.99992 4.00002Z" stroke="#FAFAFA" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5.99992 13.3333C6.36811 13.3333 6.66659 13.0349 6.66659 12.6667C6.66659 12.2985 6.36811 12 5.99992 12C5.63173 12 5.33325 12.2985 5.33325 12.6667C5.33325 13.0349 5.63173 13.3333 5.99992 13.3333Z" stroke="#FAFAFA" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.99992 8.66665C10.3681 8.66665 10.6666 8.36817 10.6666 7.99998C10.6666 7.63179 10.3681 7.33331 9.99992 7.33331C9.63173 7.33331 9.33325 7.63179 9.33325 7.99998C9.33325 8.36817 9.63173 8.66665 9.99992 8.66665Z" stroke="#FAFAFA" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.99992 4.00002C10.3681 4.00002 10.6666 3.70154 10.6666 3.33335C10.6666 2.96516 10.3681 2.66669 9.99992 2.66669C9.63173 2.66669 9.33325 2.96516 9.33325 3.33335C9.33325 3.70154 9.63173 4.00002 9.99992 4.00002Z" stroke="#FAFAFA" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.99992 13.3333C10.3681 13.3333 10.6666 13.0349 10.6666 12.6667C10.6666 12.2985 10.3681 12 9.99992 12C9.63173 12 9.33325 12.2985 9.33325 12.6667C9.33325 13.0349 9.63173 13.3333 9.99992 13.3333Z" stroke="#FAFAFA" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -94,7 +64,7 @@ export function AutoMarkerIcon({ className }: SvgProps) {
 
 export function StaticMarkerIcon({ className }: SvgProps) {
   return (
-    <svg className={className} viewBox="965.2 1090.6 7.2 8.9" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <svg className={className} viewBox="965.889 1091.25 5.705 7.5" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <path d="M968.834 1098.75C968.317 1098.75 967.851 1098.66 967.434 1098.48C967.021 1098.3 966.679 1098.05 966.409 1097.72C966.142 1097.38 965.969 1096.99 965.889 1096.53L966.979 1096.37C967.089 1096.81 967.319 1097.15 967.669 1097.4C968.019 1097.64 968.427 1097.76 968.894 1097.76C969.184 1097.76 969.451 1097.72 969.694 1097.63C969.937 1097.53 970.132 1097.4 970.279 1097.23C970.429 1097.06 970.504 1096.85 970.504 1096.61C970.504 1096.48 970.481 1096.37 970.434 1096.27C970.391 1096.17 970.329 1096.08 970.249 1096.01C970.172 1095.93 970.077 1095.87 969.964 1095.81C969.854 1095.76 969.732 1095.71 969.599 1095.67L967.754 1095.12C967.574 1095.07 967.391 1095 967.204 1094.92C967.017 1094.83 966.846 1094.72 966.689 1094.58C966.536 1094.44 966.411 1094.27 966.314 1094.07C966.217 1093.86 966.169 1093.61 966.169 1093.32C966.169 1092.87 966.282 1092.5 966.509 1092.19C966.739 1091.88 967.049 1091.65 967.439 1091.49C967.829 1091.33 968.266 1091.25 968.749 1091.25C969.236 1091.26 969.671 1091.35 970.054 1091.51C970.441 1091.68 970.761 1091.92 971.014 1092.23C971.271 1092.54 971.447 1092.92 971.544 1093.36L970.424 1093.55C970.374 1093.28 970.267 1093.05 970.104 1092.86C969.941 1092.66 969.741 1092.51 969.504 1092.41C969.267 1092.3 969.011 1092.25 968.734 1092.24C968.467 1092.24 968.222 1092.28 967.999 1092.36C967.779 1092.45 967.602 1092.57 967.469 1092.73C967.339 1092.88 967.274 1093.06 967.274 1093.27C967.274 1093.47 967.332 1093.63 967.449 1093.75C967.566 1093.88 967.709 1093.97 967.879 1094.05C968.052 1094.12 968.224 1094.18 968.394 1094.22L969.724 1094.6C969.891 1094.64 970.079 1094.71 970.289 1094.79C970.502 1094.86 970.707 1094.97 970.904 1095.11C971.104 1095.25 971.269 1095.44 971.399 1095.67C971.529 1095.9 971.594 1096.19 971.594 1096.54C971.594 1096.91 971.521 1097.23 971.374 1097.5C971.227 1097.78 971.026 1098.01 970.769 1098.19C970.516 1098.38 970.222 1098.51 969.889 1098.61C969.556 1098.7 969.204 1098.75 968.834 1098.75Z" fill="#1E40AF" />
     </svg>
   );

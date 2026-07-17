@@ -190,12 +190,6 @@ export type AdMarker = {
   updatedAt?: string;
 };
 
-export type TimelineHistoryEntry = {
-  markers: AdMarker[];
-  preferredAdSelections?: Record<string, string>;
-  activeMarkerId?: string | null;
-};
-
 export type WaveformData = {
   assetId: string;
   durationMs: number;
@@ -243,8 +237,6 @@ export type TimelineSnapshotState = {
   zoom?: number;
   timelineScale?: number;
   preferredAdSelections?: Record<string, string>;
-  undoStack?: TimelineHistoryEntry[];
-  redoStack?: TimelineHistoryEntry[];
 };
 
 export type TimelineSnapshot = {

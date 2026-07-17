@@ -15,6 +15,26 @@ export default {
     },
     extend: {
       colors: {
+        null: {
+          bg: "#050506",
+          panel: "#0B0C0E",
+          panel2: "#101114",
+          border: "#1C1D21",
+          borderStrong: "#2A2C33",
+          text: "#E7E7EA",
+          muted: "#8B8D94",
+          faint: "#5A5D66",
+          white: "#F4F4F5",
+          black: "#000000",
+          green: "#9DFF7A",
+          greenSoft: "#4ADE80",
+          greenDim: "#1F3D2B",
+          red: "#FF5F57",
+          amber: "#FFBD2E",
+          blue: "#7AA2FF",
+          selection: "#18251C",
+          shadow: "rgba(0, 0, 0, 0.65)",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -97,10 +117,38 @@ export default {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        null: "14px",
+        "null-sm": "10px",
+        "null-lg": "22px",
+      },
+      backgroundImage: {
+        "null-grid":
+          "linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px)",
+        "null-radial":
+          "radial-gradient(circle at top, rgba(157,255,122,0.12), transparent 38%)",
+        "null-vignette":
+          "radial-gradient(circle at center, transparent 0%, rgba(0,0,0,0.72) 100%)",
+        "null-surface": "linear-gradient(180deg, #101114 0%, #08090B 100%)",
       },
       boxShadow: {
         soft: "var(--shadow-soft)",
         modal: "var(--shadow-modal)",
+        null: "0 24px 80px rgba(0,0,0,0.55)",
+        "null-sm": "0 8px 32px rgba(0,0,0,0.45)",
+        "null-glow": "0 0 32px rgba(157,255,122,0.16)",
+        "null-border": "inset 0 0 0 1px rgba(255,255,255,0.06)",
+      },
+      fontFamily: {
+        sans: ["var(--font-null-sans)", "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: [
+          "var(--font-null-mono)",
+          "JetBrains Mono",
+          "SFMono-Regular",
+          "Menlo",
+          "Monaco",
+          "Consolas",
+          "monospace",
+        ],
       },
       gridTemplateColumns: {
         13: "repeat(13, minmax(0, 1fr))",
@@ -122,10 +170,21 @@ export default {
             height: "0",
           },
         },
+        "null-pulse": {
+          "0%, 100%": { opacity: "0.55" },
+          "50%": { opacity: "1" },
+        },
+        "null-scan": {
+          "0%": { transform: "translateY(-100%)", opacity: "0" },
+          "20%": { opacity: "0.35" },
+          "100%": { transform: "translateY(100%)", opacity: "0" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "null-pulse": "null-pulse 2.4s ease-in-out infinite",
+        "null-scan": "null-scan 3s linear infinite",
       },
     },
   },
