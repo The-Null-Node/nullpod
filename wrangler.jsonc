@@ -16,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "nullpod",
-      "database_id": "local",
+      "database_id": "341ddbb9-41a0-4b14-8363-e1348db65cbe",
       "migrations_dir": "drizzle",
     },
   ],
