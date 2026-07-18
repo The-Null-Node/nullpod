@@ -1,16 +1,36 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-
-  // This repo is not Worker-deployable yet because it still depends on
-  // better-sqlite3, local filesystem access, and ffmpeg child processes.
-  // For now, Wrangler is set up here for Cloudflare auth/account management
-  // and future deployment work once those runtime dependencies are migrated.
-  "name": "videopod",
-  "compatibility_date": "2026-05-12",
+  "name": "nullpod",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-07-17",
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
+  },
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nullpod",
+      "database_id": "local",
+      "migrations_dir": "drizzle",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "nullpod-media",
+    },
+  ],
+  "media": {
+    "binding": "MEDIA_TRANSFORM",
+  },
+  "vars": {
+    "NULLPOD_DATA_DIR": "./data",
   },
   "secrets": {
     "required": ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_STREAM_API_TOKEN"],

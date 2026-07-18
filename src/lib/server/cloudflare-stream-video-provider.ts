@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import { getCloudflareStreamConfig } from "@/lib/server/env";
 import type {
   CreateClipInput,
@@ -138,36 +137,12 @@ export class CloudflareStreamVideoProvider implements VideoProvider {
     return toProviderAsset(result, input.title);
   }
 
-  async uploadFile(input: UploadFileInput) {
-    const formData = new FormData();
-    const contents = await fs.readFile(input.filePath);
-    formData.append("file", new Blob([contents]), input.title);
-
-    const { apiToken, enabled } = getCloudflareStreamConfig();
-    if (!enabled) {
-      throw new Error(
-        "Cloudflare Stream is not configured. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_STREAM_API_TOKEN.",
-      );
-    }
-
-    const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${getCloudflareStreamConfig().accountId}/stream`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-        },
-        body: formData,
-      },
+  async uploadFile(input: UploadFileInput): Promise<ProviderAsset> {
+    // File-based uploads require a Container or R2-sourced stream.
+    // The export engine (which calls this) is not yet enabled on Workers.
+    throw new Error(
+      "uploadFile is not supported in the Workers runtime. Use createDirectUpload for client-side uploads.",
     );
-
-    const payload = (await response.json()) as CloudflareEnvelope<CloudflareStreamAsset>;
-    if (!response.ok || !payload.success) {
-      const message = payload.errors?.[0]?.message ?? `Cloudflare error ${response.status}`;
-      throw new Error(message);
-    }
-
-    return toProviderAsset(payload.result, input.title);
   }
 
   async getAsset(providerAssetId: string) {

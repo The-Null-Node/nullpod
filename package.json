@@ -16,6 +16,9 @@
     "cf:stream:list": "tsx scripts/cloudflare/stream-list.ts",
     "cf:stream:get": "tsx scripts/cloudflare/stream-get.ts",
     "cf:stream:seed": "tsx scripts/cloudflare/stream-build-seed.ts",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
     "db:reset-seed": "node scripts/reset-seed.mjs"
@@ -25,6 +28,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^3.10.0",
+    "@opennextjs/cloudflare": "^1.20.1",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-aspect-ratio": "^1.1.8",
@@ -64,7 +68,7 @@
     "input-otp": "^1.4.2",
     "lucide-react": "^0.462.0",
     "motion": "^12.38.0",
-    "next": "16.2.4",
+    "next": "^16.2.5",
     "next-themes": "^0.4.6",
     "radix-ui": "^1.4.3",
     "react": "19.2.4",
@@ -85,6 +89,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260717.1",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.19",
     "@types/better-sqlite3": "^7.6.13",
@@ -94,7 +99,7 @@
     "autoprefixer": "^10.5.0",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
-    "eslint-config-next": "16.2.4",
+    "eslint-config-next": "16.2.5",
     "postcss": "^8.5.13",
     "tailwindcss": "^3.4.19",
     "tsx": "^4.21.0",

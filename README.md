@@ -6,31 +6,24 @@ Ad operations for video podcasts. Nullpod combines episode ingest, sponsor creat
 
 - Next.js 16 and React 19
 - TypeScript and Tailwind CSS
-- Drizzle ORM with local SQLite
+- Drizzle ORM with Cloudflare D1
 - Cloudflare Stream for video ingest and playback
+- Cloudflare R2 for media storage
+- Cloudflare Media Transformations for audio extraction
+- OpenNext adapter for Workers deployment
 - TanStack Query and Zustand for editor state
 - HLS.js for browser playback
 
 ## Local Development
 
-Use Node.js 22 for compatibility with `better-sqlite3`.
-
 ```bash
 npm install
-npm run db:reset-seed
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). The root route redirects to the episode launcher at `/ads`.
 
-Optional local paths:
-
-```bash
-NULLPOD_DATA_DIR=./data
-NULLPOD_DATABASE_PATH=./data/nullpod.sqlite
-NULLPOD_SEED_MEDIA_DIR=./data/seed-media
-NULLPOD_EXPORT_DIR=./data/exports
-```
+The dev server uses `initOpenNextCloudflareForDev()` to provide local D1, R2, and Media bindings via `getPlatformProxy`.
 
 ## Cloudflare Stream
 
@@ -50,7 +43,36 @@ npm run cf:stream:get -- --uid <stream-uid>
 npm run cf:stream:seed -- --map scripts/cloudflare/stream-seed-map.json
 ```
 
-`cf:stream:seed` writes provider metadata to `src/lib/server/db/generated-stream-video-assets.json`. Run `npm run db:reset-seed` afterward to rebuild the local catalog.
+## Deploy to Cloudflare Workers
+
+```bash
+# Apply D1 migrations
+npx wrangler d1 migrations apply nullpod --remote
+
+# Build and deploy
+npm run deploy
+```
+
+Preview locally in the Workers runtime:
+
+```bash
+npm run preview
+```
+
+Generate Cloudflare env types:
+
+```bash
+npm run cf-typegen
+```
+
+### Bindings
+
+| Binding | Type | Purpose |
+|---------|------|---------|
+| `DB` | D1 | Relational data (episodes, markers, sessions, snapshots) |
+| `MEDIA` | R2 | Media artifacts and seed images |
+| `MEDIA_TRANSFORM` | Media | Audio extraction for waveform analysis |
+| `ASSETS` | Assets | Static assets from Next.js build |
 
 ## Verification
 
@@ -59,6 +81,10 @@ npm run lint
 npm run build
 ```
 
-## Deployment Status
+## Architecture Notes
 
-The current server runtime depends on `better-sqlite3`, local filesystem access, and `ffmpeg` child processes. Those pieces must move to deployable storage and media services before the full app can run on Cloudflare Workers.
+- **D1 data store** replaces `better-sqlite3`. All queries use `drizzle-orm/d1` via `getCloudflareContext()`.
+- **Synthetic waveforms** are generated from duration data. Real PCM analysis requires a Cloudflare Container with FFmpeg.
+- **Export jobs** queue but do not execute on Workers. Stitched export execution requires a Cloudflare Container.
+- **Seed data** is inserted on first D1 query via `ensureD1Seeded()`.
+- **Seed images** are served from `public/seed/` as static assets.

@@ -1,7 +1,5 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
-import { getSeedMediaDirectory } from "@/lib/server/env";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 const MIME_TYPES: Record<string, string> = {
   ".gif": "image/gif",
@@ -13,28 +11,28 @@ const MIME_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-export const runtime = "nodejs";
+export const runtime = "edge";
 
 export async function GET(
   _: Request,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   const { path: parts } = await params;
-  const root = getSeedMediaDirectory();
-  const filePath = path.resolve(root, ...parts);
-
-  if (!filePath.startsWith(root)) {
-    return NextResponse.json({ message: "Invalid path" }, { status: 400 });
-  }
+  const key = parts.map(decodeURIComponent).join("/");
 
   try {
-    const payload = await fs.readFile(filePath);
-    const ext = path.extname(filePath).toLowerCase();
+    const { env } = getCloudflareContext();
+    const object = await env.MEDIA.get(key);
 
-    return new Response(payload, {
+    if (!object) {
+      return NextResponse.json({ message: "Not found" }, { status: 404 });
+    }
+
+    const ext = "." + (key.split(".").pop() ?? "");
+    return new Response(object.body, {
       headers: {
-        "Cache-Control": "no-store",
-        "Content-Type": MIME_TYPES[ext] ?? "application/octet-stream",
+        "Cache-Control": "public, max-age=3600",
+        "Content-Type": MIME_TYPES[ext.toLowerCase()] ?? "application/octet-stream",
       },
     });
   } catch {
